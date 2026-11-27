@@ -27,6 +27,15 @@ CONNECTION_NAME="${PROJECT_ID}:${REGION}:${SQL_INSTANCE}"
 step() { printf '\n==> %s\n' "$*"; }
 exists() { "$@" >/dev/null 2>&1; }
 random_hex() { openssl rand -hex "${1:-24}"; }
+# some IAM changes fail for a little while right after a resource is created
+retry() {
+    for _ in 1 2 3 4 5 6; do
+        "$@" && return 0
+        echo "  (not ready yet, trying again in 10s)"
+        sleep 10
+    done
+    return 1
+}
 
 for tool in gcloud cloud-sql-proxy psql pg_isready python3 openssl; do
     command -v "$tool" >/dev/null || { echo "missing: $tool (see README)"; exit 1; }
@@ -117,7 +126,7 @@ exists gcloud iam workload-identity-pools providers describe github --location=g
         --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
         --attribute-condition="assertion.repository == '${GITHUB_REPO}' && assertion.ref == 'refs/heads/main'"
 POOL="projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github"
-gcloud iam service-accounts add-iam-policy-binding "$DEPLOYER_SA" \
+retry gcloud iam service-accounts add-iam-policy-binding "$DEPLOYER_SA" \
     --role=roles/iam.workloadIdentityUser \
     --member="principalSet://iam.googleapis.com/${POOL}/attribute.repository/${GITHUB_REPO}" >/dev/null
 
