@@ -2,7 +2,60 @@
 
 Cloud Computing mini project (group 6). It's a REST API written in Python/Flask, it uses a PostgreSQL database on Cloud SQL and runs on Google Cloud Run. Every push to `main` gets tested and deployed automatically with GitHub Actions.
 
-We haven't picked the final topic yet. The plan is to choose an API from [public-apis](https://github.com/public-apis/public-apis) and build the CRUD part around it. For now the project has the base parts: user accounts, login, roles, database setup and the deployment pipeline.
+**Topic:** an app for finding and saving academic papers. Users search papers through the [OpenAlex](https://openalex.org) API, save the ones they like as favorites with a note, and can look at other people's favorites if their account is public.
+
+Right now the base parts are done: user accounts, login, roles, database setup and the deployment pipeline. The paper/favorites part is planned (see [What we're building](#what-were-building)).
+
+## What we're building
+
+> Planned, not implemented yet. We'll update this section as things get done.
+
+### Features
+
+- Search papers by keyword (OpenAlex `/works` endpoint, free and no API key needed)
+- See the details of a paper (title, authors, year, DOI, citation count, open access link)
+- Save papers to your favorites and add a note to each one
+- Every account is either **public** or **private**
+  - public: any logged in user can see your favorites
+  - private: only you (and admins) can see them
+- Only you (or an admin) can change or delete your favorites
+
+### Access rules
+
+You can see someone's favorites if one of these is true:
+
+1. they're your own
+2. you're an admin
+3. the account is public
+
+Otherwise you get `403 This account is private`. Editing and deleting is always owner or admin only. All of these endpoints need you to be logged in.
+
+### Planned endpoints
+
+| Method | Path | What it does | Responses |
+|---|---|---|---|
+| GET | `/papers/search?q=...` | search papers on OpenAlex | 200, 502/504 if OpenAlex is down |
+| GET | `/papers/<id>` | one paper | 200, 404 |
+| GET | `/favorites` | your favorites | 200 |
+| POST | `/favorites` | add a paper to your favorites | 201, 409 if it's already there |
+| PATCH | `/favorites/<id>` | change the note | 200, 403, 404 |
+| DELETE | `/favorites/<id>` | remove from favorites | 204, 403, 404 |
+| GET | `/users/<id>/favorites` | someone else's favorites | 200, 403 if private |
+| PATCH | `/me` | make your account public/private (`{"is_private": true}`) | 200 |
+
+### Planned tables
+
+- `users`: gets a new `is_private` column (default false)
+- `papers`: a cache of papers we got from OpenAlex, so we don't ask for the same paper again and again
+- `favorites`: `user_id`, `paper_id`, `note`, `created_at` (a user can save a paper only once)
+
+### Demo plan for the video
+
+1. User A searches a paper and adds it to favorites with a note
+2. User B opens A's favorites, it works because A is public
+3. A makes the account private, now B gets 403
+4. An admin can still see them
+5. B tries to delete A's favorite and gets 403
 
 ## How it works
 
@@ -11,7 +64,7 @@ client (browser / curl / postman)
    |
    | https
    v
-Cloud Run "api"  (flask + gunicorn)  ---->  external REST API
+Cloud Run "api"  (flask + gunicorn)  ---->  OpenAlex API
    |
    | cloud sql connector
    v
@@ -30,12 +83,12 @@ Cloud Run job "migrate"
 | Requirement | Where |
 |---|---|
 | REST API with CRUD + proper status codes | `app/resources/` (we use 200, 201, 204, 400, 401, 403, 404, 409, 422, 429) |
-| External REST service | `app/services/external_api.py` (the actual calls come with our topic) |
+| External REST service | OpenAlex, client in `app/services/external_api.py` (paper search is planned) |
 | Cloud database | Cloud SQL PostgreSQL, models in `app/models/`, migrations in `migrations/` |
 | Documentation | docstrings in the code, this README, Swagger at `/docs` |
 | Option 2: HTTPS | Cloud Run only serves HTTPS, the certificate is managed by Google |
 | Option 2: hash based auth | `app/security.py`, passwords are hashed with Argon2id |
-| Option 2: user accounts + access management | `app/resources/auth.py` and `users.py`, roles are `user` and `admin` |
+| Option 2: user accounts + access management | `app/resources/auth.py` and `users.py`, roles are `user` and `admin`. Public/private accounts are planned |
 | Option 2: role based DB policies | `db/roles.sql`, the API's DB user can't create/alter/drop tables |
 
 ## Folder structure
