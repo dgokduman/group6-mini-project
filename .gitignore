@@ -1,0 +1,24 @@
+# Secrets
+.env
+*.pem
+*-key.json
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Local databases
+*.db
+*.sqlite3
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Course material (not part of the code)
+Mini Project Guidelines*.docx
