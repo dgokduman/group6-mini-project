@@ -1,0 +1,67 @@
+"""Tests for the external REST client (network calls are faked)."""
+
+import pytest
+import requests
+
+from app.services import external_api
+from app.services.external_api import ExternalServiceError, ExternalServiceTimeout, fetch_json
+
+
+class FakeResponse:
+    def __init__(self, status_code=200, payload=None):
+        self.status_code = status_code
+        self.ok = 200 <= status_code < 300
+        self._payload = payload
+
+    def json(self):
+        if self._payload is None:
+            raise ValueError("no json")
+        return self._payload
+
+
+def test_fetch_json_builds_url_and_returns_payload(app, monkeypatch):
+    calls = {}
+
+    def fake_get(url, params=None, timeout=None):
+        calls.update(url=url, params=params, timeout=timeout)
+        return FakeResponse(payload={"ok": True})
+
+    monkeypatch.setattr(external_api._session, "get", fake_get)
+
+    assert fetch_json("/items", params={"q": "x"}) == {"ok": True}
+    assert calls == {"url": "https://external.example.test/api/items", "params": {"q": "x"}, "timeout": 5}
+
+
+@pytest.mark.parametrize(
+    ("side_effect", "expected"),
+    [
+        (requests.Timeout(), ExternalServiceTimeout),
+        (requests.ConnectionError(), ExternalServiceError),
+    ],
+)
+def test_fetch_json_network_errors(app, monkeypatch, side_effect, expected):
+    def fake_get(*_args, **_kwargs):
+        raise side_effect
+
+    monkeypatch.setattr(external_api._session, "get", fake_get)
+    with pytest.raises(expected):
+        fetch_json("/items")
+
+
+def test_fetch_json_non_2xx(app, monkeypatch):
+    monkeypatch.setattr(external_api._session, "get", lambda *a, **k: FakeResponse(status_code=500))
+    with pytest.raises(ExternalServiceError, match="HTTP 500"):
+        fetch_json("/items")
+
+
+def test_external_errors_map_to_gateway_status_codes(app, client):
+    @app.get("/_test/external-timeout")
+    def _timeout():
+        raise ExternalServiceTimeout("slow")
+
+    @app.get("/_test/external-error")
+    def _error():
+        raise ExternalServiceError("down")
+
+    assert client.get("/_test/external-timeout").status_code == 504
+    assert client.get("/_test/external-error").status_code == 502
