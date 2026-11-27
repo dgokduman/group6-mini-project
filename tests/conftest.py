@@ -8,7 +8,7 @@ import pytest
 
 from app import create_app
 from app.extensions import db
-from app.models import ROLE_ADMIN, User
+from app.models import ROLE_ADMIN, Favorite, Paper, User
 from app.security import hash_password
 
 TEST_CONFIG = {
@@ -43,6 +43,24 @@ def make_user(email: str, role: str = "user") -> User:
     db.session.add(user)
     db.session.commit()
     return user
+
+
+def make_paper(
+    paper_id: str = "W1981616524", title: str = "From cloud computing to cloud manufacturing"
+) -> Paper:
+    """Put a paper straight into the db, like it came from OpenAlex."""
+    paper = Paper(id=paper_id, title=title, publication_year=2011, cited_by_count=2067, authors=["Xun Xu"])
+    db.session.add(paper)
+    db.session.commit()
+    return paper
+
+
+def make_favorite(user: User, paper: Paper, note: str | None = None) -> Favorite:
+    """Save paper as a favorite of user."""
+    favorite = Favorite(user_id=user.id, paper_id=paper.id, note=note)
+    db.session.add(favorite)
+    db.session.commit()
+    return favorite
 
 
 def auth_header(client, email: str) -> dict:
