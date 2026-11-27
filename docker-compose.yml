@@ -1,0 +1,58 @@
+# Local setup: postgres + migrations + api
+#
+#   cp .env.example .env   (and fill it in)
+#   docker compose up --build
+#
+# api:     http://127.0.0.1:8080  (swagger at /docs)
+# db:      127.0.0.1:5432, database "app"
+#
+# ports are only opened on 127.0.0.1 so other devices on the wifi can't reach them
+name: group6-mini-project
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: app
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      APP_OWNER_PASSWORD: ${APP_OWNER_PASSWORD:?set APP_OWNER_PASSWORD in .env}
+      APP_RW_PASSWORD: ${APP_RW_PASSWORD:?set APP_RW_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db:/db:ro
+      - ./db/local-init.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # runs the migrations as app_owner and exits
+  migrate:
+    build: .
+    command: ["flask", "db", "upgrade"]
+    environment:
+      MIGRATIONS_ONLY: "1"
+      DATABASE_URL: postgresql+psycopg://app_owner:${APP_OWNER_PASSWORD}@db:5432/app
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # the api uses app_rw (no create/drop)
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://app_rw:${APP_RW_PASSWORD}@db:5432/app
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY in .env}
+      EXTERNAL_API_BASE_URL: ${EXTERNAL_API_BASE_URL:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
