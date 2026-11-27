@@ -1,0 +1,206 @@
+# Group 6 Mini Project
+
+Cloud Computing mini project (group 6). It's a REST API written in Python/Flask, it uses a PostgreSQL database on Cloud SQL and runs on Google Cloud Run. Every push to `main` gets tested and deployed automatically with GitHub Actions.
+
+We haven't picked the final topic yet. The plan is to choose an API from [public-apis](https://github.com/public-apis/public-apis) and build the CRUD part around it. For now the project has the base parts: user accounts, login, roles, database setup and the deployment pipeline.
+
+## How it works
+
+```
+client (browser / curl / postman)
+   |
+   | https
+   v
+Cloud Run "api"  (flask + gunicorn)  ---->  external REST API
+   |
+   | cloud sql connector
+   v
+Cloud SQL (PostgreSQL 17)
+   ^
+   | runs migrations before every deploy
+Cloud Run job "migrate"
+```
+
+- Secrets (database URLs, JWT key) are kept in **Secret Manager**, not in the code.
+- Docker images are pushed to **Artifact Registry**, one image per commit.
+- The API uses **flask-smorest**, so the Swagger docs are generated from the code. You can open them at `/docs`.
+
+## Which part covers which requirement
+
+| Requirement | Where |
+|---|---|
+| REST API with CRUD + proper status codes | `app/resources/` (we use 200, 201, 204, 400, 401, 403, 404, 409, 422, 429) |
+| External REST service | `app/services/external_api.py` (the actual calls come with our topic) |
+| Cloud database | Cloud SQL PostgreSQL, models in `app/models/`, migrations in `migrations/` |
+| Documentation | docstrings in the code, this README, Swagger at `/docs` |
+| Option 2: HTTPS | Cloud Run only serves HTTPS, the certificate is managed by Google |
+| Option 2: hash based auth | `app/security.py`, passwords are hashed with Argon2id |
+| Option 2: user accounts + access management | `app/resources/auth.py` and `users.py`, roles are `user` and `admin` |
+| Option 2: role based DB policies | `db/roles.sql`, the API's DB user can't create/alter/drop tables |
+
+## Folder structure
+
+```
+app/
+  __init__.py      creates the flask app (app factory)
+  config.py        settings, read from env variables
+  extensions.py    db, migrations, jwt, rate limiter
+  security.py      password hashing + role checks
+  cli.py           extra flask commands (make someone admin)
+  models/          database tables
+  schemas/         input validation / output format
+  resources/       the endpoints
+  services/        external API client
+migrations/        alembic migrations
+db/                database roles
+tests/             pytest tests
+scripts/           google cloud setup
+.github/workflows/ CI and deploy
+```
+
+## Running it locally
+
+You need Python 3.12 and Docker Desktop.
+
+```bash
+cp .env.example .env    # fill in the values, you can generate them with: openssl rand -hex 32
+docker compose up --build
+```
+
+This starts Postgres, runs the migrations and then starts the API:
+
+- API: http://127.0.0.1:8080
+- Swagger: http://127.0.0.1:8080/docs
+
+`docker compose down -v` wipes the local database.
+
+### Tests
+
+The tests use an in-memory SQLite database, so you don't need Docker to run them.
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+
+pytest
+ruff check .
+ruff format --check .
+```
+
+### Making a user admin
+
+Register normally, then run:
+
+```bash
+docker compose exec api flask users promote you@example.com
+```
+
+## Endpoints
+
+| Method | Path | Who can call it | What it does |
+|---|---|---|---|
+| GET | `/` | anyone | basic info + link to docs |
+| GET | `/health` | anyone | checks the app and the database |
+| POST | `/auth/register` | anyone | create an account |
+| POST | `/auth/login` | anyone | returns a JWT (valid for 1 hour) |
+| GET | `/auth/me` | logged in | your own account |
+| GET | `/users/` | admin | list all users |
+| GET | `/users/<id>` | that user or admin | get one user |
+| PATCH | `/users/<id>` | that user or admin | change name, password, or role (role = admin only) |
+| DELETE | `/users/<id>` | that user or admin | delete the account |
+
+Protected endpoints need the header `Authorization: Bearer <token>`. If you change your own password you also have to send `current_password`.
+
+Quick test with curl:
+
+```bash
+curl -X POST http://127.0.0.1:8080/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"email": "ali@example.com", "name": "Ali", "password": "s3cure-pass"}'
+
+curl -X POST http://127.0.0.1:8080/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email": "ali@example.com", "password": "s3cure-pass"}'
+# copy the access_token from the response
+
+curl http://127.0.0.1:8080/auth/me -H 'Authorization: Bearer <token>'
+```
+
+All errors come back in the same format, for example:
+
+```json
+{"code": 404, "status": "Not Found", "message": "User not found."}
+```
+
+## Security
+
+- Passwords are hashed with **Argon2id**. We only store the hash, never the password itself.
+- Login gives the same error for a wrong email and a wrong password, so you can't use it to find out who has an account.
+- Register is limited to 5 requests per minute and login to 10 per IP.
+- Normal users can only see or change their own account. Admins can manage everyone.
+- There are two database users:
+  - `app_owner` owns the tables and is only used to run migrations
+  - `app_rw` is what the API uses. It can only select/insert/update/delete rows, so even if someone breaks into the API they can't drop the tables.
+- Cloud SQL has no authorized networks. The only way to connect is the Cloud SQL connector, which checks IAM.
+- GitHub Actions logs in to Google Cloud with Workload Identity Federation, so there is no service account key stored anywhere. Only the `main` branch of this repo is allowed to deploy.
+
+## Deployment
+
+| When | What runs |
+|---|---|
+| Pull request | `ci.yml`: lint, tests, migration check, docker build |
+| Push to `main` | `deploy.yml`: CI, build and push the image, run migrations, deploy to Cloud Run, check `/health` |
+
+Until Google Cloud is set up, the deploy step is just skipped, so the pipeline stays green.
+
+### Setting up Google Cloud (only once)
+
+You need the `gcloud` CLI, `cloud-sql-proxy`, `psql` and `gh`:
+
+```bash
+brew install --cask gcloud-cli
+brew install cloud-sql-proxy libpq gh
+brew link --force libpq   # puts psql on the PATH
+```
+
+1. Create a project on Google Cloud, link billing (or the education credits) and **set a budget alert** (Billing > Budgets & alerts). Cloud SQL costs money even when nobody is using it.
+2. Log in and run the setup script:
+
+   ```bash
+   gcloud auth login
+   PROJECT_ID=<project-id> GITHUB_REPO=dgokduman/group6-mini-project ./scripts/gcp-setup.sh
+   ```
+
+   The script creates everything we need (Cloud SQL, secrets, service accounts, Artifact Registry, Workload Identity Federation), sets up the database roles and adds the variables to the GitHub repo. Running it again is fine, it skips whatever already exists.
+3. Push to `main`, or go to Actions > Deploy > Run workflow. The URL of the service shows up in the "Smoke test" step.
+
+### First admin on the deployed version
+
+Register through the API, then connect through the proxy:
+
+```bash
+cloud-sql-proxy --gcloud-auth --address 127.0.0.1 --port 5433 <project-id>:europe-west2:g6-db &
+psql "host=127.0.0.1 port=5433 user=app_rw dbname=app sslmode=disable" \
+  -c "UPDATE users SET role = 'admin' WHERE email = 'you@example.com';"
+```
+
+The password for `app_rw` is inside the `database-url` secret.
+
+### Cost
+
+Cloud Run scales down to zero, so the main cost is the Cloud SQL instance (around $10/month for `db-f1-micro`). When the project is graded we should delete the instance (it has deletion protection on, so that has to be turned off first) or just delete the whole project.
+
+## How we work
+
+- Nobody pushes directly to `main`. Open a branch (`feature/...`, `fix/...`), make a PR, wait for CI to pass and get one approval.
+- New endpoints should come with tests.
+- Tasks are tracked in GitHub Issues.
+
+### Adding a new resource
+
+1. Model in `app/models/`, and import it in `app/models/__init__.py`
+2. Schemas in `app/schemas/`
+3. Endpoints in `app/resources/`, and add the blueprint to `BLUEPRINTS` in `app/resources/__init__.py`
+4. `flask --app wsgi db migrate -m "add <name>"`, then check the generated file
+5. Tests in `tests/`
