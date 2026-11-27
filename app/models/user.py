@@ -4,14 +4,21 @@ We never store the password, only the argon2 hash (see security.py).
 Roles:
   user  - can only see/change their own account
   admin - can manage all accounts
+
+is_private: if true, other users can't see this user's favorites
+(see app/permissions.py)
 """
 
 from datetime import datetime
+from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, DateTime, String, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import CheckConstraint, DateTime, String, false, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.extensions import db
+
+if TYPE_CHECKING:
+    from app.models.favorite import Favorite
 
 ROLE_USER = "user"
 ROLE_ADMIN = "admin"
@@ -30,10 +37,14 @@ class User(db.Model):
     name: Mapped[str] = mapped_column(String(100))
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default=ROLE_USER, server_default=ROLE_USER)
+    is_private: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    # deleting a user also deletes their favorites
+    favorites: Mapped[list["Favorite"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
     @property
     def is_admin(self) -> bool:
