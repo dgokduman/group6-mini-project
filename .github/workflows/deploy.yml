@@ -1,0 +1,89 @@
+# every push to main: run CI, build the image, run migrations, deploy to cloud run
+#
+# the deploy job is skipped until scripts/gcp-setup.sh has been run. that script
+# also sets the repo variables used here (GCP_PROJECT_ID, GCP_REGION,
+# GCP_WIF_PROVIDER, GCP_DEPLOYER_SA, CLOUDSQL_INSTANCE).
+# there's no gcp key in github, login works with workload identity federation
+# and only the main branch is allowed
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# don't run two deploys at once
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: test
+    if: vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # needed for the gcp login
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      SQL_INSTANCE: ${{ vars.CLOUDSQL_INSTANCE }}
+      SERVICE: api
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/app/api:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Build and push image
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      - name: Run database migrations (as app_owner)
+        run: |
+          gcloud run jobs deploy migrate \
+            --image "$IMAGE" \
+            --region "$REGION" \
+            --service-account "db-migrator@$PROJECT_ID.iam.gserviceaccount.com" \
+            --set-cloudsql-instances "$SQL_INSTANCE" \
+            --set-secrets "DATABASE_URL=migrator-database-url:latest" \
+            --set-env-vars "MIGRATIONS_ONLY=1" \
+            --command flask \
+            --args "db,upgrade" \
+            --max-retries 0 \
+            --task-timeout 300s
+          gcloud run jobs execute migrate --region "$REGION" --wait
+
+      - name: Deploy API (as app_rw)
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --image "$IMAGE" \
+            --region "$REGION" \
+            --service-account "api-runtime@$PROJECT_ID.iam.gserviceaccount.com" \
+            --add-cloudsql-instances "$SQL_INSTANCE" \
+            --set-secrets "DATABASE_URL=database-url:latest,JWT_SECRET_KEY=jwt-secret-key:latest" \
+            --set-env-vars "PROXY_FIX_X_FOR=1,EXTERNAL_API_BASE_URL=${{ vars.EXTERNAL_API_BASE_URL }}" \
+            --allow-unauthenticated \
+            --memory 512Mi \
+            --min-instances 0 \
+            --max-instances 3
+
+      - name: Smoke test
+        run: |
+          URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')
+          echo "Deployed to $URL"
+          curl --fail --silent --show-error "$URL/health"
