@@ -4,7 +4,12 @@ import pytest
 import requests
 
 from app.services import external_api
-from app.services.external_api import ExternalServiceError, ExternalServiceTimeout, fetch_json
+from app.services.external_api import (
+    ExternalNotFound,
+    ExternalServiceError,
+    ExternalServiceTimeout,
+    fetch_json,
+)
 
 
 class FakeResponse:
@@ -65,3 +70,9 @@ def test_external_errors_map_to_gateway_status_codes(app, client):
 
     assert client.get("/_test/external-timeout").status_code == 504
     assert client.get("/_test/external-error").status_code == 502
+
+
+def test_fetch_json_404_is_not_found(app, monkeypatch):
+    monkeypatch.setattr(external_api._session, "get", lambda *a, **k: FakeResponse(status_code=404))
+    with pytest.raises(ExternalNotFound):
+        fetch_json("/items/1")
