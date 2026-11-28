@@ -324,6 +324,12 @@ OpenAlex has a daily budget in USD: without a key it's $0.10/day shared by every
 
 The 502/504 mapping is in `app/__init__.py`, so all of them come back in our normal error format. The tests never call the real API, they replace the HTTP session with a fake (`tests/test_papers_service.py`).
 
+Every failed call to OpenAlex (not a 404, that's a normal answer) is also logged as a warning with the path, so you can see in the Cloud Run logs what happened when users got a 502/504. The params are not logged, they contain the API key. OpenAlex also tells us in the `x-ratelimit-remaining-usd` header how much of today's budget is left, and when it's under $0.05 we log `OpenAlex budget almost used up`, before OpenAlex starts answering 429.
+
+```bash
+gcloud run services logs read api --region europe-west2 --limit 50 | grep -i -e "external api" -e openalex
+```
+
 ## Security
 
 - Passwords are hashed with **Argon2id**. We only store the hash, never the password itself.

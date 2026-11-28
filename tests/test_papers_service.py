@@ -28,8 +28,9 @@ WORK = {
 
 
 class FakeResponse:
-    def __init__(self, status_code=200, payload=None):
+    def __init__(self, status_code=200, payload=None, headers=None):
         self.status_code = status_code
+        self.headers = headers or {}
         self.ok = 200 <= status_code < 300
         self._payload = payload
 
