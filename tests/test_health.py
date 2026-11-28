@@ -8,7 +8,7 @@ def test_health(client):
 
 
 def test_index_links_to_docs(client):
-    assert client.get("/").json["docs"] == "/docs"
+    assert client.get("/api").json["docs"] == "/docs"
 
 
 def test_openapi_spec_is_served(client):

@@ -158,7 +158,7 @@ docker compose exec api flask users promote you@example.com
 
 | Method | Path | Who can call it | What it does |
 |---|---|---|---|
-| GET | `/` | anyone | basic info + link to docs |
+| GET | `/api` | anyone | basic info + link to docs |
 | GET | `/health` | anyone | checks the app and the database |
 | POST | `/auth/register` | anyone | create an account |
 | POST | `/auth/login` | anyone | returns a JWT (valid for 1 hour) |
