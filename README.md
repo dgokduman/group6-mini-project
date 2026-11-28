@@ -231,7 +231,7 @@ A favorite is a paper a user saved, with an optional note (max 500 characters). 
 | DELETE | `/favorites/<id>` | owner or admin | 204, 403, 404 |
 | GET | `/users/<id>/favorites` | that user, admin, or anyone if the account is public | 200, 403 `This account is private.`, 404 |
 
-- `POST /favorites` takes `{"paper_id": "W1981616524", "note": "..."}`. The paper id is the short OpenAlex id. The paper is saved in our `papers` table the first time, so saving it again (or by someone else) doesn't ask OpenAlex again.
+- `POST /favorites` takes `{"paper_id": "W1981616524", "note": "..."}`. The paper id is the short OpenAlex id, same rule as `/papers/<id>` (`w1981616524` works too and is saved as `W1981616524`). The paper is saved in our `papers` table the first time, so saving it again (or by someone else) doesn't ask OpenAlex again.
 - The owner is always the logged in user from the token. Sending a `user_id` in the body gives 422.
 - A user can save a paper only once (409). After deleting it you can save it again.
 - `PATCH` only changes the note, `{"note": null}` removes it.

@@ -136,6 +136,24 @@ def test_create_favorite_validation(client, alice, fake_openalex, payload):
     assert fake_openalex == []
 
 
+def test_lowercase_paper_id_is_saved_uppercase(client, alice, fake_openalex):
+    response = client.post(
+        "/favorites", json={"paper_id": KNOWN_ID.lower()}, headers=auth_header(client, "alice@example.com")
+    )
+    assert response.status_code == 201
+    assert response.json["paper"]["id"] == KNOWN_ID
+    assert fake_openalex == [KNOWN_ID]
+
+
+def test_lowercase_duplicate_is_409(client, alice, fake_openalex):
+    header = auth_header(client, "alice@example.com")
+    assert client.post("/favorites", json={"paper_id": KNOWN_ID}, headers=header).status_code == 201
+
+    response = client.post("/favorites", json={"paper_id": KNOWN_ID.lower()}, headers=header)
+    assert response.status_code == 409
+    assert fake_openalex == [KNOWN_ID]
+
+
 def test_note_of_500_chars_is_fine(client, alice, fake_openalex):
     response = client.post(
         "/favorites",
