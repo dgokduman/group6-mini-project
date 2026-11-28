@@ -141,6 +141,9 @@ const state = { me: null, view: null };
 // view name -> function that loads the data for that screen when it's opened
 const loaders = {};
 
+// each feature below adds a function here that wires up its buttons and forms
+const setups = [];
+
 function showView(name) {
   for (const section of document.querySelectorAll("[data-view]")) {
     section.hidden = section.dataset.view !== name;
@@ -176,6 +179,7 @@ function logout(message) {
 }
 
 async function start() {
+  for (const setup of setups) setup();
   $("#logout").addEventListener("click", () => logout("You are logged out."));
   for (const tab of document.querySelectorAll("[data-tab]")) {
     tab.addEventListener("click", () => {
@@ -196,5 +200,34 @@ async function start() {
   }
   showView("login");
 }
+
+// ---------------------------------------------------------------------------
+// Login and register
+// ---------------------------------------------------------------------------
+
+async function login(email, password) {
+  const { access_token: token } = await api("POST", "/auth/login", { email, password });
+  sessionStorage.setItem("token", token);
+  // /auth/me once, for our id, name, role and is_private
+  setLoggedIn(await api("GET", "/auth/me"));
+  showView("search");
+}
+
+setups.push(() => {
+  const loginForm = $("#login-form");
+  onSubmit(loginForm, async (data) => {
+    await login(data.get("email"), data.get("password"));
+    loginForm.reset();
+  });
+
+  const registerForm = $("#register-form");
+  onSubmit(registerForm, async (data) => {
+    const account = { name: data.get("name").trim(), email: data.get("email"), password: data.get("password") };
+    await api("POST", "/auth/register", account);
+    await login(account.email, account.password);
+    registerForm.reset();
+    showMessage(`Welcome, ${account.name}! Your account is public, you can change that in Settings.`);
+  });
+});
 
 document.addEventListener("DOMContentLoaded", start);
