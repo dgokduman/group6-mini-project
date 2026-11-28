@@ -4,11 +4,9 @@ Cloud Computing mini project (group 6). It's a REST API written in Python/Flask,
 
 **Topic:** an app for finding and saving academic papers. Users search papers through the [OpenAlex](https://openalex.org) API, save the ones they like as favorites with a note, and can look at other people's favorites if their account is public.
 
-Right now the base parts are done: user accounts, login, roles, database setup, the [favorites](#favorites) endpoints, public/private accounts and the [OpenAlex](#openalex-external-rest-service) client. The paper search endpoints are planned (see [What we're building](#what-were-building)).
+Everything from our plan is done now: user accounts, login, roles, public/private accounts, [paper search](#papers), [favorites](#favorites) and the [OpenAlex](#openalex-external-rest-service) client.
 
-## What we're building
-
-> Planned, not implemented yet. We'll update this section as things get done.
+## What it does
 
 ### Features
 
@@ -30,16 +28,9 @@ You can see someone's favorites if one of these is true:
 
 Otherwise you get `403 This account is private`. Editing and deleting is always owner or admin only. All of these endpoints need you to be logged in.
 
-### Planned endpoints
+### Tables
 
-| Method | Path | What it does | Responses |
-|---|---|---|---|
-| GET | `/papers/search?q=...` | search papers on OpenAlex | 200, 502/504 if OpenAlex is down |
-| GET | `/papers/<id>` | one paper | 200, 404 |
-
-### Planned tables
-
-- `users`: gets a new `is_private` column (default false)
+- `users`: accounts, with an `is_private` column (default false)
 - `papers`: a cache of papers we got from OpenAlex, so we don't ask for the same paper again and again
 - `favorites`: `user_id`, `paper_id`, `note`, `created_at` (a user can save a paper only once)
 
@@ -76,7 +67,7 @@ Cloud Run job "migrate"
 
 | Requirement | Where |
 |---|---|
-| REST API with CRUD + proper status codes | `app/resources/` (we use 200, 201, 204, 400, 401, 403, 404, 409, 422, 429) |
+| REST API with CRUD + proper status codes | `app/resources/` (we use 200, 201, 204, 400, 401, 403, 404, 409, 422, 429, 502, 504) |
 | External REST service | OpenAlex, `app/services/papers.py` (search, paper details, cache) on top of `app/services/external_api.py` |
 | Cloud database | Cloud SQL PostgreSQL, models in `app/models/`, migrations in `migrations/` |
 | Documentation | docstrings in the code, this README, Swagger at `/docs` |
@@ -200,6 +191,27 @@ All errors come back in the same format, for example:
 
 ```json
 {"code": 404, "status": "Not Found", "message": "User not found."}
+```
+
+### Papers
+
+Search papers on OpenAlex and open one paper. Both need login, so random people can't use up our OpenAlex budget. The endpoints are in `app/resources/papers.py`, the OpenAlex part they call is in `app/services/papers.py` (see [OpenAlex](#openalex-external-rest-service)).
+
+| Method | Path | Who can call it | Responses |
+|---|---|---|---|
+| GET | `/papers/search?q=...&page=1&per_page=10` | logged in | 200, 422 bad input, 429 too many searches, 502/504 OpenAlex problems |
+| GET | `/papers/<id>` | logged in | 200, 400 not an OpenAlex id, 404 paper doesn't exist, 502/504 |
+
+- `q` is required. `page` starts at 1, `per_page` is 1 to 25 (default 10). OpenAlex only lets you page through the first 10,000 results, so asking for more gives 422 instead of a confusing 502.
+- Search returns `{"results": [...], "total": ..., "page": ..., "per_page": ...}`. `total` is how many papers OpenAlex found overall.
+- Every paper in the search results is saved in our `papers` table. So opening one of them with `/papers/<id>`, or adding it to your favorites, doesn't ask OpenAlex again.
+- Search is limited to 30 requests per minute per IP, because each search costs OpenAlex budget.
+- The paper id is the short OpenAlex id, like `W1981616524` (the `id` you get from search).
+
+```bash
+curl 'http://127.0.0.1:8080/papers/search?q=serverless%20computing&per_page=3' -H 'Authorization: Bearer <token>'
+
+curl http://127.0.0.1:8080/papers/W3178064249 -H 'Authorization: Bearer <token>'
 ```
 
 ### Favorites
