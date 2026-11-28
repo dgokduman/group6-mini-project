@@ -96,6 +96,14 @@ footer {
   color: var(--muted);
 }
 
+.badge {
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
 /* messages */
 
 .message {

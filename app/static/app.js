@@ -179,7 +179,8 @@ function setLoggedIn(me) {
   state.me = me;
   $("#tabs").hidden = false;
   $("#who").hidden = false;
-  $("#who-name").textContent = me.is_private ? `${me.name} (private)` : me.name;
+  $("#who-name").textContent = me.name;
+  $("#who-private").hidden = !me.is_private;
   $("#admin-tab").hidden = me.role !== "admin";
 }
 
