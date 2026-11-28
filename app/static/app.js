@@ -225,6 +225,8 @@ async function login(email, password) {
   sessionStorage.setItem("token", token);
   // /auth/me once, for our id, name, role and is_private
   setLoggedIn(await api("GET", "/auth/me"));
+  // an old "wrong password" message shouldn't stay on screen after it worked
+  clearMessage();
   showView("search");
 }
 
