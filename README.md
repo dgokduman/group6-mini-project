@@ -4,7 +4,7 @@ Cloud Computing mini project (group 6). It's a REST API written in Python/Flask,
 
 **Topic:** an app for finding and saving academic papers. Users search papers through the [OpenAlex](https://openalex.org) API, save the ones they like as favorites with a note, and can look at other people's favorites if their account is public.
 
-Right now the base parts are done: user accounts, login, roles, database setup and the deployment pipeline. The paper/favorites part is planned (see [What we're building](#what-were-building)).
+Right now the base parts are done: user accounts, login, roles, database setup, the deployment pipeline and the [favorites](#favorites) endpoints. Paper search and public/private accounts are planned (see [What we're building](#what-were-building)).
 
 ## What we're building
 
@@ -36,12 +36,18 @@ Otherwise you get `403 This account is private`. Editing and deleting is always 
 |---|---|---|---|
 | GET | `/papers/search?q=...` | search papers on OpenAlex | 200, 502/504 if OpenAlex is down |
 | GET | `/papers/<id>` | one paper | 200, 404 |
-| GET | `/favorites` | your favorites | 200 |
-| POST | `/favorites` | add a paper to your favorites | 201, 409 if it's already there |
-| PATCH | `/favorites/<id>` | change the note | 200, 403, 404 |
-| DELETE | `/favorites/<id>` | remove from favorites | 204, 403, 404 |
-| GET | `/users/<id>/favorites` | someone else's favorites | 200, 403 if private |
 | PATCH | `/me` | make your account public/private (`{"is_private": true}`) | 200 |
+| GET | `/users/public` | list public accounts, only if we build the UI (see note below) | 200, 401 |
+
+> **Note for Hüseyin (from Melisa): `GET /users/public`.** Only needed if we build the UI. Right now a normal user can't find anyone else: `GET /users/` is admin only (and has to stay that way, it shows every email and role), `GET /users/<id>` is self or admin, and favorites only show a `user_id`. So to open someone's favorites (`GET /users/<id>/favorites`) you already have to know their id. Idea:
+>
+> - logged in users only (401 otherwise)
+> - only accounts with `is_private = false`, private ones aren't listed (also not for admins, they have `GET /users/`)
+> - only `{"id": ..., "name": ...}` per user, no email, role or dates
+> - sorted by id
+> - tests: 401 without login, private account not in the list, no email/role in the response, an account drops out of the list when it goes private and comes back when it goes public
+>
+> Since it's under `/users` and uses `is_private` from `PATCH /me` it fits your part. If you'd rather not take it, say so in the group chat.
 
 ### Planned tables
 
@@ -184,6 +190,33 @@ All errors come back in the same format, for example:
 
 ```json
 {"code": 404, "status": "Not Found", "message": "User not found."}
+```
+
+### Favorites
+
+A favorite is a paper a user saved, with an optional note (max 500 characters). Every favorite comes back with the paper inside it. The code is in `app/resources/favorites.py`, the access rules in `app/permissions.py`.
+
+| Method | Path | Who can call it | Responses |
+|---|---|---|---|
+| GET | `/favorites` | logged in, only your own | 200 (newest first) |
+| POST | `/favorites` | logged in | 201, 404 paper doesn't exist, 409 already saved, 422 bad input |
+| GET | `/favorites/<id>` | owner, admin, or anyone if the owner is public | 200, 403, 404 |
+| PATCH | `/favorites/<id>` | owner or admin | 200, 403, 404, 422 |
+| DELETE | `/favorites/<id>` | owner or admin | 204, 403, 404 |
+| GET | `/users/<id>/favorites` | that user, admin, or anyone if the account is public | 200, 403 `This account is private.`, 404 |
+
+- `POST /favorites` takes `{"paper_id": "W1981616524", "note": "..."}`. The paper id is the short OpenAlex id. The paper is saved in our `papers` table the first time, so saving it again (or by someone else) doesn't ask OpenAlex again.
+- The owner is always the logged in user from the token. Sending a `user_id` in the body gives 422.
+- A user can save a paper only once (409). After deleting it you can save it again.
+- `PATCH` only changes the note, `{"note": null}` removes it.
+- Being public only means others can **see** your favorites. Changing and deleting is always owner or admin only.
+
+```bash
+curl -X POST http://127.0.0.1:8080/favorites \
+  -H 'Content-Type: application/json' -H 'Authorization: Bearer <token>' \
+  -d '{"paper_id": "W1981616524", "note": "read for the exam"}'
+
+curl http://127.0.0.1:8080/users/1/favorites -H 'Authorization: Bearer <token>'
 ```
 
 ## Security
