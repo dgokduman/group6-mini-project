@@ -450,4 +450,69 @@ loaders.favorites = async () => {
   );
 };
 
+// ---------------------------------------------------------------------------
+// Someone else's favorites (GET /users/<id>/favorites), read only
+// ---------------------------------------------------------------------------
+
+function otherFavoriteItem(favorite) {
+  return paperItem(
+    favorite.paper,
+    favorite.note ? el("p", { class: "note", text: favorite.note }) : null,
+    el("div", { class: "row" }, ...paperLinks(favorite.paper))
+  );
+}
+
+// Used by People and by the admin tab. A private account gives 403, which is
+// shown as a normal message: that's how private accounts are supposed to work.
+async function showUserFavorites(user, title, list) {
+  title.textContent = `${user.name}'s favorites`;
+  list.replaceChildren(emptyItem("Loading..."));
+  try {
+    const favorites = await api("GET", `/users/${user.id}/favorites`);
+    list.replaceChildren(...(favorites.length ? favorites.map(otherFavoriteItem) : [emptyItem("Nothing saved yet.")]));
+  } catch (error) {
+    if (error.status === 403) {
+      list.replaceChildren(emptyItem(`${error.message} Only the owner and admins can see these favorites.`));
+      return;
+    }
+    list.replaceChildren();
+    throw error;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// People (GET /users/public): public accounts, only id and name
+// ---------------------------------------------------------------------------
+
+loaders.people = async () => {
+  const people = await api("GET", "/users/public");
+  const list = $("#people-list");
+  $("#person-title").textContent = "";
+  $("#person-favorites").replaceChildren();
+
+  if (!people.length) {
+    list.replaceChildren(emptyItem("No public accounts yet."));
+    return;
+  }
+  list.replaceChildren(
+    ...people.map((person) => {
+      const label = person.id === state.me.id ? `${person.name} (you)` : person.name;
+      const item = el("li", { tabindex: "0", role: "button", text: label });
+      const open = () => {
+        for (const other of list.children) other.removeAttribute("aria-current");
+        item.setAttribute("aria-current", "true");
+        showUserFavorites(person, $("#person-title"), $("#person-favorites")).catch(showError);
+      };
+      item.addEventListener("click", open);
+      item.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          open();
+        }
+      });
+      return item;
+    })
+  );
+};
+
 document.addEventListener("DOMContentLoaded", start);
