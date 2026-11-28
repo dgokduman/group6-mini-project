@@ -1,4 +1,7 @@
-"""Info and health check endpoints. Cloud Run and the deploy smoke test use /health."""
+"""Info and health check endpoints. Cloud Run and the deploy smoke test use /health.
+
+The API info is at /api, because / is the web page (see app/resources/ui.py).
+"""
 
 from flask import current_app
 from flask_smorest import Blueprint, abort
@@ -10,7 +13,7 @@ from app.extensions import db
 blp = Blueprint("health", __name__, description="Service info and health")
 
 
-@blp.route("/", methods=["GET"])
+@blp.route("/api", methods=["GET"])
 @blp.response(200)
 def index():
     """Basic info about the API."""
