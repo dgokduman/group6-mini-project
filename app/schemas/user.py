@@ -18,6 +18,9 @@ class UserSchema(Schema):
     email = fields.Email(dump_only=True)
     name = fields.Str(dump_only=True)
     role = fields.Str(dump_only=True)
+    is_private = fields.Bool(
+        dump_only=True, metadata={"description": "If true, only you and admins can see your favorites"}
+    )
     created_at = fields.DateTime(dump_only=True)
     updated_at = fields.DateTime(dump_only=True)
 
@@ -56,3 +59,13 @@ class UserUpdateSchema(Schema):
     password = fields.Str(load_only=True, validate=PASSWORD_RULES)
     current_password = fields.Str(load_only=True)
     role = fields.Str(validate=validate.OneOf(ROLES))
+
+
+class MeUpdateSchema(Schema):
+    """PATCH /me, every field is optional. Unknown fields (like role) give 422.
+
+    Password changes stay in PATCH /users/<id>, because they need current_password.
+    """
+
+    name = fields.Str(validate=validate.Length(min=1, max=100))
+    is_private = fields.Bool(metadata={"description": "true = private account, false = public"})

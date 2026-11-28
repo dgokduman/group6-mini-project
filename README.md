@@ -88,7 +88,7 @@ Cloud Run job "migrate"
 | Documentation | docstrings in the code, this README, Swagger at `/docs` |
 | Option 2: HTTPS | Cloud Run only serves HTTPS, the certificate is managed by Google |
 | Option 2: hash based auth | `app/security.py`, passwords are hashed with Argon2id |
-| Option 2: user accounts + access management | `app/resources/auth.py` and `users.py`, roles are `user` and `admin`. Public/private accounts are planned |
+| Option 2: user accounts + access management | `app/resources/auth.py` and `users.py`, roles are `user` and `admin`. Public/private accounts with `PATCH /me` (`app/resources/me.py`) |
 | Option 2: role based DB policies | `db/roles.sql`, the API's DB user can't create/alter/drop tables |
 
 ## Folder structure
@@ -158,6 +158,7 @@ docker compose exec api flask users promote you@example.com
 | POST | `/auth/register` | anyone | create an account |
 | POST | `/auth/login` | anyone | returns a JWT (valid for 1 hour) |
 | GET | `/auth/me` | logged in | your own account |
+| PATCH | `/me` | logged in | change your name or make your account private/public (`{"is_private": true}`) |
 | GET | `/users/` | admin | list all users |
 | GET | `/users/<id>` | that user or admin | get one user |
 | PATCH | `/users/<id>` | that user or admin | change name, password, or role (role = admin only) |

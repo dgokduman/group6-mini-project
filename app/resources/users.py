@@ -24,6 +24,7 @@ BEARER = [{"bearerAuth": []}]
 
 
 def _get_user_or_404(user_id: int) -> User:
+    """Load the user or stop with 404."""
     user = db.session.get(User, user_id)
     if user is None:
         abort(404, message="User not found.")
@@ -32,6 +33,8 @@ def _get_user_or_404(user_id: int) -> User:
 
 @blp.route("/")
 class UserList(MethodView):
+    """/users/, the list of all accounts (admin only)."""
+
     @admin_required
     @blp.response(200, UserSchema(many=True))
     @blp.alt_response(403, description="Admin role required")
@@ -43,6 +46,8 @@ class UserList(MethodView):
 
 @blp.route("/<int:user_id>")
 class UserDetail(MethodView):
+    """/users/<id>, one account. Normal users only get their own, admins get every account."""
+
     @jwt_required()
     @blp.response(200, UserSchema)
     @blp.alt_response(403, description="Not your account")
