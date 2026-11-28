@@ -8,8 +8,122 @@
   <script src="/static/app.js" defer></script>
 </head>
 <body>
-  <main id="app">
-    <h1>Paper favorites</h1>
+  <!--
+    The whole app is this one page. Every screen is a <section data-view="...">,
+    app.js shows one of them and hides the rest. No inline scripts or onclick
+    attributes: the Content-Security-Policy would block them.
+  -->
+  <header class="topbar">
+    <div class="brand">Paper favorites</div>
+    <nav class="tabs" id="tabs" hidden>
+      <button type="button" data-tab="search">Search</button>
+      <button type="button" data-tab="favorites">My favorites</button>
+      <button type="button" data-tab="people">People</button>
+      <button type="button" data-tab="settings">Settings</button>
+      <button type="button" data-tab="admin" id="admin-tab" hidden>Admin</button>
+    </nav>
+    <div class="who" id="who" hidden>
+      <span id="who-name"></span>
+      <button type="button" class="link" id="logout">Log out</button>
+    </div>
+  </header>
+
+  <div class="message" id="message" role="status" aria-live="polite" hidden></div>
+
+  <main>
+    <section data-view="login" hidden>
+      <p class="intro">Search papers on OpenAlex, save them with a note, and see what other people saved.</p>
+      <div class="columns">
+        <form id="login-form" class="card" autocomplete="on">
+          <h2>Log in</h2>
+          <label>Email <input name="email" type="email" required autocomplete="username"></label>
+          <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+          <button type="submit">Log in</button>
+        </form>
+        <form id="register-form" class="card">
+          <h2>Create an account</h2>
+          <label>Name <input name="name" required maxlength="100" autocomplete="name"></label>
+          <label>Email <input name="email" type="email" required autocomplete="username"></label>
+          <label>Password <input name="password" type="password" required minlength="8" maxlength="128"
+                 autocomplete="new-password"></label>
+          <button type="submit">Create account</button>
+        </form>
+      </div>
+    </section>
+
+    <section data-view="search" hidden>
+      <form id="search-form" class="searchbar" role="search">
+        <input name="q" type="search" placeholder="Search papers, e.g. cloud computing" required maxlength="200"
+               aria-label="Search papers">
+        <button type="submit">Search</button>
+      </form>
+      <p class="muted" id="search-info"></p>
+      <ul class="list" id="search-results"></ul>
+      <div class="pager" id="search-pager" hidden>
+        <button type="button" id="prev-page">Previous</button>
+        <span id="page-label"></span>
+        <button type="button" id="next-page">Next</button>
+      </div>
+    </section>
+
+    <section data-view="favorites" hidden>
+      <h2>My favorites</h2>
+      <ul class="list" id="favorites-list"></ul>
+    </section>
+
+    <section data-view="people" hidden>
+      <h2>People</h2>
+      <p class="muted">Public accounts. Click a name to see what they saved.</p>
+      <div class="columns">
+        <ul class="list people" id="people-list"></ul>
+        <div>
+          <h3 id="person-title"></h3>
+          <ul class="list" id="person-favorites"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section data-view="settings" hidden>
+      <form id="settings-form" class="card narrow">
+        <h2>Settings</h2>
+        <label>Name <input name="name" required maxlength="100"></label>
+        <label class="check">
+          <input name="is_private" type="checkbox">
+          Private account (only you and admins can see your favorites)
+        </label>
+        <button type="submit">Save</button>
+      </form>
+    </section>
+
+    <section data-view="admin" hidden>
+      <h2>All users</h2>
+      <p class="muted">Only admins see this. Admins can open anyone's favorites, private ones too.</p>
+      <table class="table">
+        <thead><tr><th>Id</th><th>Name</th><th>Email</th><th>Role</th><th>Account</th><th></th></tr></thead>
+        <tbody id="admin-users"></tbody>
+      </table>
+      <h3 id="admin-person-title"></h3>
+      <ul class="list" id="admin-person-favorites"></ul>
+    </section>
   </main>
+
+  <dialog id="paper-dialog">
+    <form method="dialog" class="dialog-body" id="paper-form">
+      <h2 id="paper-title"></h2>
+      <p class="muted" id="paper-meta"></p>
+      <p id="paper-authors"></p>
+      <p id="paper-links"></p>
+      <label>Note (optional) <textarea name="note" maxlength="500" rows="3"></textarea></label>
+      <div class="actions">
+        <button type="submit" value="cancel" class="secondary">Close</button>
+        <button type="submit" value="save" id="save-favorite">Add to favorites</button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer class="muted">
+    Data from <a href="https://openalex.org" target="_blank" rel="noopener noreferrer">OpenAlex</a>.
+    API docs at <a href="/docs">/docs</a>.
+  </footer>
 </body>
 </html>
