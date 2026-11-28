@@ -230,4 +230,32 @@ setups.push(() => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Settings: name and public/private (PATCH /me)
+// ---------------------------------------------------------------------------
+
+loaders.settings = async () => {
+  const me = await api("GET", "/auth/me");
+  setLoggedIn(me);
+  const form = $("#settings-form");
+  form.elements.name.value = me.name;
+  form.elements.is_private.checked = me.is_private;
+};
+
+setups.push(() => {
+  const form = $("#settings-form");
+  onSubmit(form, async () => {
+    const me = await api("PATCH", "/me", {
+      name: form.elements.name.value.trim(),
+      is_private: form.elements.is_private.checked,
+    });
+    setLoggedIn(me);
+    showMessage(
+      me.is_private
+        ? "Saved. Your account is private: other users can't see your favorites and you're not listed in People."
+        : "Saved. Your account is public: logged in users can see your favorites."
+    );
+  });
+});
+
 document.addEventListener("DOMContentLoaded", start);
