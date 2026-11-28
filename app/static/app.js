@@ -258,4 +258,88 @@ setups.push(() => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Showing a paper (used by search, favorites and people)
+// ---------------------------------------------------------------------------
+
+function paperMeta(paper) {
+  const parts = [];
+  if (paper.publication_year) parts.push(String(paper.publication_year));
+  if (paper.authors && paper.authors.length) {
+    const names = paper.authors.slice(0, 3).join(", ");
+    parts.push(paper.authors.length > 3 ? `${names} et al.` : names);
+  }
+  parts.push(`${paper.cited_by_count.toLocaleString()} citations`);
+  return parts.join(" · ");
+}
+
+function paperItem(paper, ...extra) {
+  return el(
+    "li",
+    {},
+    el("div", { class: "title", text: paper.title }),
+    el("div", { class: "meta", text: paperMeta(paper) }),
+    ...extra
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Search (GET /papers/search)
+// ---------------------------------------------------------------------------
+
+const PER_PAGE = 10;
+// OpenAlex only lets you page through the first 10,000 results
+const MAX_RESULTS = 10000;
+const search = { q: "", page: 1, total: 0 };
+
+function searchResultItem(paper) {
+  return paperItem(paper);
+}
+
+function lastPage() {
+  return Math.max(1, Math.min(Math.ceil(search.total / PER_PAGE), Math.floor(MAX_RESULTS / PER_PAGE)));
+}
+
+function updatePager() {
+  $("#search-pager").hidden = lastPage() <= 1;
+  $("#page-label").textContent = `Page ${search.page} of ${lastPage().toLocaleString()}`;
+  $("#prev-page").disabled = search.page <= 1;
+  $("#next-page").disabled = search.page >= lastPage();
+}
+
+async function runSearch(page) {
+  const params = new URLSearchParams({ q: search.q, page, per_page: PER_PAGE });
+  const data = await api("GET", `/papers/search?${params}`);
+  search.page = data.page;
+  search.total = data.total;
+  $("#search-results").replaceChildren(...data.results.map(searchResultItem));
+  $("#search-info").textContent = data.total
+    ? `${data.total.toLocaleString()} papers found for "${search.q}"`
+    : `Nothing found for "${search.q}".`;
+  updatePager();
+}
+
+async function goToPage(page) {
+  // both buttons off while loading, so nobody clicks "Next" five times (search is rate limited)
+  $("#prev-page").disabled = true;
+  $("#next-page").disabled = true;
+  try {
+    await runSearch(page);
+    window.scrollTo({ top: 0 });
+  } catch (error) {
+    showError(error);
+    updatePager();
+  }
+}
+
+setups.push(() => {
+  // only search on Enter or the button, never while typing
+  onSubmit($("#search-form"), async (data) => {
+    search.q = data.get("q").trim();
+    await runSearch(1);
+  });
+  $("#prev-page").addEventListener("click", () => goToPage(search.page - 1));
+  $("#next-page").addEventListener("click", () => goToPage(search.page + 1));
+});
+
 document.addEventListener("DOMContentLoaded", start);
