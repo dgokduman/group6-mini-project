@@ -70,8 +70,19 @@ function fieldErrors(data) {
   return lines.join(" ");
 }
 
+// Messages for the errors that aren't the user's fault. The API's own text
+// (e.g. "External service returned HTTP 503.") is fine for developers but not
+// for someone using the page.
+const FRIENDLY_ERRORS = {
+  429: "Too many requests in a short time. Please wait a minute and try again.",
+  502: "OpenAlex (where the papers come from) has a problem right now. Please try again in a moment.",
+  503: "The service is not available right now. Please try again in a moment.",
+  504: "OpenAlex took too long to answer. Please try again.",
+};
+
 function errorText(status, data) {
   if (status === 422 && fieldErrors(data)) return fieldErrors(data);
+  if (FRIENDLY_ERRORS[status]) return FRIENDLY_ERRORS[status];
   return (data && data.message) || `Something went wrong (error ${status}).`;
 }
 
