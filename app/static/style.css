@@ -334,6 +334,10 @@ dialog::backdrop {
   margin-top: 12px;
 }
 
+.error-text {
+  color: var(--error-text);
+}
+
 .actions {
   display: flex;
   justify-content: flex-end;

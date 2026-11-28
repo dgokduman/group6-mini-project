@@ -293,7 +293,9 @@ const MAX_RESULTS = 10000;
 const search = { q: "", page: 1, total: 0 };
 
 function searchResultItem(paper) {
-  return paperItem(paper);
+  const open = el("button", { type: "button", class: "small", text: "Open" });
+  open.addEventListener("click", () => busy(open, () => openPaper(paper.id)));
+  return paperItem(paper, el("div", { class: "row" }, open));
 }
 
 function lastPage() {
@@ -340,6 +342,62 @@ setups.push(() => {
   });
   $("#prev-page").addEventListener("click", () => goToPage(search.page - 1));
   $("#next-page").addEventListener("click", () => goToPage(search.page + 1));
+});
+
+// ---------------------------------------------------------------------------
+// One paper (GET /papers/<id>) and adding it to favorites (POST /favorites)
+// ---------------------------------------------------------------------------
+
+// Only http(s) links become clickable. A "javascript:" link in outside data
+// would run code when clicked, so anything else is left out.
+function safeLink(url, text) {
+  if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return null;
+  return el("a", { href: url, target: "_blank", rel: "noopener noreferrer", text });
+}
+
+function paperLinks(paper) {
+  const links = [safeLink(paper.doi, "DOI"), safeLink(paper.open_access_url, "Free full text")].filter(Boolean);
+  return links.flatMap((link, index) => (index ? [" · ", link] : [link]));
+}
+
+let openPaperId = null;
+
+async function openPaper(id) {
+  // comes from our cache if the paper was in the search results, so no extra OpenAlex call
+  const paper = await api("GET", `/papers/${encodeURIComponent(id)}`);
+  openPaperId = paper.id;
+  $("#paper-title").textContent = paper.title;
+  $("#paper-meta").textContent = [paper.publication_year, `${paper.cited_by_count.toLocaleString()} citations`, paper.id]
+    .filter(Boolean)
+    .join(" · ");
+  $("#paper-authors").textContent = paper.authors.join(", ");
+  $("#paper-links").replaceChildren(...paperLinks(paper));
+  $("#paper-error").hidden = true;
+  $("#paper-form").elements.note.value = "";
+  $("#paper-dialog").showModal();
+}
+
+setups.push(() => {
+  const form = $("#paper-form");
+  form.addEventListener("submit", (event) => {
+    // "Close" just lets the dialog close itself
+    if (!event.submitter || event.submitter.value !== "save") return;
+    event.preventDefault();
+    const button = event.submitter;
+    button.disabled = true;
+    const note = form.elements.note.value.trim();
+    api("POST", "/favorites", { paper_id: openPaperId, note: note || null })
+      .then(() => {
+        $("#paper-dialog").close();
+        showMessage("Added to your favorites.");
+      })
+      .catch((error) => {
+        // shown inside the dialog, e.g. 409 "You already saved this paper."
+        $("#paper-error").textContent = error.message;
+        $("#paper-error").hidden = false;
+      })
+      .finally(() => (button.disabled = false));
+  });
 });
 
 document.addEventListener("DOMContentLoaded", start);
