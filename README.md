@@ -4,7 +4,7 @@ Cloud Computing mini project (group 6). It's a REST API written in Python/Flask,
 
 **Topic:** an app for finding and saving academic papers. Users search papers through the [OpenAlex](https://openalex.org) API, save the ones they like as favorites with a note, and can look at other people's favorites if their account is public.
 
-Right now the base parts are done: user accounts, login, roles, database setup, the deployment pipeline and the [favorites](#favorites) endpoints. Paper search and public/private accounts are planned (see [What we're building](#what-were-building)).
+Right now the base parts are done: user accounts, login, roles, database setup, the [favorites](#favorites) endpoints, public/private accounts and the [OpenAlex](#openalex-external-rest-service) client. The paper search endpoints are planned (see [What we're building](#what-were-building)).
 
 ## What we're building
 
@@ -36,18 +36,6 @@ Otherwise you get `403 This account is private`. Editing and deleting is always 
 |---|---|---|---|
 | GET | `/papers/search?q=...` | search papers on OpenAlex | 200, 502/504 if OpenAlex is down |
 | GET | `/papers/<id>` | one paper | 200, 404 |
-| PATCH | `/me` | make your account public/private (`{"is_private": true}`) | 200 |
-| GET | `/users/public` | list public accounts, only if we build the UI (see note below) | 200, 401 |
-
-> **Note for Hüseyin (from Melisa): `GET /users/public`.** Only needed if we build the UI. Right now a normal user can't find anyone else: `GET /users/` is admin only (and has to stay that way, it shows every email and role), `GET /users/<id>` is self or admin, and favorites only show a `user_id`. So to open someone's favorites (`GET /users/<id>/favorites`) you already have to know their id. Idea:
->
-> - logged in users only (401 otherwise)
-> - only accounts with `is_private = false`, private ones aren't listed (also not for admins, they have `GET /users/`)
-> - only `{"id": ..., "name": ...}` per user, no email, role or dates
-> - sorted by id
-> - tests: 401 without login, private account not in the list, no email/role in the response, an account drops out of the list when it goes private and comes back when it goes public
->
-> Since it's under `/users` and uses `is_private` from `PATCH /me` it fits your part. If you'd rather not take it, say so in the group chat.
 
 ### Planned tables
 
@@ -166,6 +154,7 @@ docker compose exec api flask users promote you@example.com
 | GET | `/auth/me` | logged in | your own account |
 | PATCH | `/me` | logged in | change your name or make your account private/public (`{"is_private": true}`) |
 | GET | `/users/` | admin | list all users |
+| GET | `/users/public` | logged in | public accounts, only `id` and `name` (to find someone and open `/users/<id>/favorites`) |
 | GET | `/users/<id>` | that user or admin | get one user |
 | PATCH | `/users/<id>` | that user or admin | change name, password, or role (role = admin only) |
 | DELETE | `/users/<id>` | that user or admin | delete the account |

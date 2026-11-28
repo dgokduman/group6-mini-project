@@ -25,6 +25,13 @@ class UserSchema(Schema):
     updated_at = fields.DateTime(dump_only=True)
 
 
+class PublicUserSchema(Schema):
+    """What other users may see about a public account: no email, role or dates."""
+
+    id = fields.Int(dump_only=True)
+    name = fields.Str(dump_only=True)
+
+
 class RegisterSchema(Schema):
     """POST /auth/register"""
 
