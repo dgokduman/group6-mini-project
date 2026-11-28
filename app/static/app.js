@@ -515,4 +515,34 @@ loaders.people = async () => {
   );
 };
 
+// ---------------------------------------------------------------------------
+// Admin (GET /users/): every account, private ones too
+// The tab is only shown when /auth/me says role is admin. The API checks it
+// again anyway, a normal user gets 403 from /users/.
+// ---------------------------------------------------------------------------
+
+loaders.admin = async () => {
+  const users = await api("GET", "/users/");
+  $("#admin-person-title").textContent = "";
+  $("#admin-person-favorites").replaceChildren();
+  $("#admin-users").replaceChildren(
+    ...users.map((user) => {
+      const open = el("button", { type: "button", class: "small", text: "Favorites" });
+      open.addEventListener("click", () =>
+        busy(open, () => showUserFavorites(user, $("#admin-person-title"), $("#admin-person-favorites")))
+      );
+      return el(
+        "tr",
+        {},
+        el("td", { text: String(user.id) }),
+        el("td", { text: user.name }),
+        el("td", { text: user.email }),
+        el("td", { text: user.role }),
+        el("td", { text: user.is_private ? "private" : "public" }),
+        el("td", {}, open)
+      );
+    })
+  );
+};
+
 document.addEventListener("DOMContentLoaded", start);
