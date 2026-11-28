@@ -76,3 +76,18 @@ def test_fetch_json_404_is_not_found(app, monkeypatch):
     monkeypatch.setattr(external_api._session, "get", lambda *a, **k: FakeResponse(status_code=404))
     with pytest.raises(ExternalNotFound):
         fetch_json("/items/1")
+
+
+def test_failures_are_logged_without_the_params(app, monkeypatch, caplog):
+    monkeypatch.setattr(external_api._session, "get", lambda *a, **k: FakeResponse(status_code=503))
+    with pytest.raises(ExternalServiceError):
+        fetch_json("/works", params={"api_key": "secret-key"})
+    assert "External API call to /works failed: External service returned HTTP 503." in caplog.text
+    assert "secret-key" not in caplog.text
+
+
+def test_404_is_not_logged_as_a_problem(app, monkeypatch, caplog):
+    monkeypatch.setattr(external_api._session, "get", lambda *a, **k: FakeResponse(status_code=404))
+    with pytest.raises(ExternalNotFound):
+        fetch_json("/works/W1")
+    assert "failed" not in caplog.text
