@@ -48,6 +48,7 @@ services:
       DATABASE_URL: postgresql+psycopg://app_rw:${APP_RW_PASSWORD}@db:5432/app
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY in .env}
       EXTERNAL_API_BASE_URL: ${EXTERNAL_API_BASE_URL:-}
+      OPENALEX_API_KEY: ${OPENALEX_API_KEY:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

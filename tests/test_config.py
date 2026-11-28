@@ -28,6 +28,16 @@ def test_env_config_requires_database_url(monkeypatch):
         env_config()
 
 
+def test_openalex_key_is_read_from_env(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "sqlite://")
+    monkeypatch.setenv("JWT_SECRET_KEY", "x" * 32)
+    monkeypatch.delenv("OPENALEX_API_KEY", raising=False)
+    assert env_config()["OPENALEX_API_KEY"] == ""
+
+    monkeypatch.setenv("OPENALEX_API_KEY", " abc123 ")
+    assert env_config()["OPENALEX_API_KEY"] == "abc123"
+
+
 def test_migrations_only_mode_needs_no_jwt_key(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "sqlite://")
     monkeypatch.setenv("MIGRATIONS_ONLY", "1")

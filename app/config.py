@@ -48,6 +48,8 @@ def base_config() -> dict:
         # external api
         "EXTERNAL_API_BASE_URL": "",
         "EXTERNAL_API_TIMEOUT_SECONDS": 5,
+        # optional. without a key openalex gives a small budget shared by everyone on the same IP
+        "OPENALEX_API_KEY": "",
         # how many proxies are in front of us. On Cloud Run it's 1 (google's
         # front end), locally 0 so nobody can fake their IP with X-Forwarded-For
         "PROXY_FIX_X_FOR": 0,
@@ -80,5 +82,6 @@ def env_config() -> dict:
         },
         "JWT_SECRET_KEY": jwt_secret,
         "EXTERNAL_API_BASE_URL": os.environ.get("EXTERNAL_API_BASE_URL", ""),
+        "OPENALEX_API_KEY": os.environ.get("OPENALEX_API_KEY", "").strip(),
         "PROXY_FIX_X_FOR": int(os.environ.get("PROXY_FIX_X_FOR", "0")),
     }
