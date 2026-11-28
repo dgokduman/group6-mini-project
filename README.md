@@ -171,7 +171,7 @@ docker compose exec api flask users promote you@example.com
 | GET | `/users/` | admin | list all users |
 | GET | `/users/public` | logged in | public accounts, only `id` and `name` (to find someone and open `/users/<id>/favorites`) |
 | GET | `/users/<id>` | that user or admin | get one user |
-| PATCH | `/users/<id>` | that user or admin | change name, password, or role (role = admin only) |
+| PATCH | `/users/<id>` | that user or admin | change name, password, role (admin only) or `is_private` (so an admin can make any account private or public) |
 | DELETE | `/users/<id>` | that user or admin | delete the account |
 
 Protected endpoints need the header `Authorization: Bearer <token>`. If you change your own password you also have to send `current_password`.

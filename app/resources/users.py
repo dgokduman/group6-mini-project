@@ -5,7 +5,8 @@ GET    /users/public  any logged in user: public accounts, only id + name
 GET    /users/<id>    the user themselves or an admin
 PATCH  /users/<id>    the user themselves or an admin. only admins can change
                       the role, and you need current_password to change your
-                      own password
+                      own password. is_private can be changed here too, so an
+                      admin can make an account private or public
 DELETE /users/<id>    the user themselves or an admin
 
 /users/public is how a normal user finds other people, to open their
@@ -105,6 +106,10 @@ class UserDetail(MethodView):
 
         if "name" in data:
             user.name = data["name"]
+
+        # same as PATCH /me, but this way an admin can do it for any account
+        if "is_private" in data:
+            user.is_private = data["is_private"]
 
         db.session.commit()
         return user
