@@ -39,6 +39,8 @@ function showMessage(text, kind = "ok") {
 }
 
 function showError(error) {
+  // already handled (e.g. the session ended and we're back at login with a message)
+  if (error.handled) return;
   showMessage(error.message, "error");
 }
 
@@ -51,9 +53,10 @@ function clearMessage() {
 // ---------------------------------------------------------------------------
 
 class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, handled = false) {
     super(message);
     this.status = status;
+    this.handled = handled;
   }
 }
 
@@ -109,7 +112,8 @@ async function api(method, path, body) {
   // the token expired (1 hour) or the account was deleted: back to the login screen
   if (response.status === 401 && token) {
     logout("Your session has ended, please log in again.");
-    throw new ApiError(401, "Please log in again.");
+    // handled: the caller stops, but the message above stays on screen
+    throw new ApiError(401, "Please log in again.", true);
   }
   if (response.status === 204) return null;
 
