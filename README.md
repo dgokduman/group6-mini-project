@@ -68,7 +68,7 @@ Cloud SQL (PostgreSQL 17)
 Cloud Run job "migrate"
 ```
 
-- Secrets (database URLs, JWT key) are kept in **Secret Manager**, not in the code.
+- Secrets (database URLs, JWT key, OpenAlex API key) are kept in **Secret Manager**, not in the code.
 - Docker images are pushed to **Artifact Registry**, one image per commit.
 - The API uses **flask-smorest**, so the Swagger docs are generated from the code. You can open them at `/docs`.
 
@@ -143,7 +143,7 @@ docker compose exec api flask seed      # asks for a password for the demo accou
 
 Creates `alice@example.com` (public), `bob@example.com` (private) and `admin@example.com` (admin), all with the password you type, plus a few favorites. The papers come from one real OpenAlex search for "cloud computing" (`--query` to change it). Running it again skips what already exists.
 
-On prod (only demo accounts, see DEVELOPMENT.md) it runs from your own computer through the Cloud SQL proxy, like in [First admin on the deployed version](#first-admin-on-the-deployed-version). You need the `app_rw` password from the `database-url` secret:
+On prod (please only demo accounts there) it runs from your own computer through the Cloud SQL proxy, like in [First admin on the deployed version](#first-admin-on-the-deployed-version). You need the `app_rw` password from the `database-url` secret:
 
 ```bash
 cloud-sql-proxy --gcloud-auth --address 127.0.0.1 --port 5433 <project-id>:europe-west2:g6-db &
@@ -308,10 +308,10 @@ brew link --force libpq   # puts psql on the PATH
 
    ```bash
    gcloud auth login
-   PROJECT_ID=<project-id> GITHUB_REPO=dgokduman/group6-mini-project ./scripts/gcp-setup.sh
+   PROJECT_ID=<project-id> GITHUB_REPO=dgokduman/group6-mini-project OPENALEX_API_KEY=<key> ./scripts/gcp-setup.sh
    ```
 
-   The script creates everything we need (Cloud SQL, secrets, service accounts, Artifact Registry, Workload Identity Federation), sets up the database roles and adds the variables to the GitHub repo. Running it again is fine, it skips whatever already exists.
+   The script creates everything we need (Cloud SQL, secrets, service accounts, Artifact Registry, Workload Identity Federation), sets up the database roles and adds the variables to the GitHub repo. The OpenAlex key is free from https://openalex.org/settings/api, it's only needed the first time. Running it again is fine, it skips whatever already exists.
 3. Push to `main`, or go to Actions > Deploy > Run workflow. The URL of the service shows up in the "Smoke test" step.
 
 ### First admin on the deployed version
