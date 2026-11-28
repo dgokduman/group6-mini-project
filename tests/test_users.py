@@ -79,3 +79,24 @@ def test_admin_can_delete_any_user(client, alice, admin):
     header = auth_header(client, "admin@example.com")
     assert client.delete(f"/users/{alice.id}", headers=header).status_code == 204
     assert client.get(f"/users/{alice.id}", headers=header).status_code == 404
+
+
+def test_admin_can_make_an_account_private(client, alice, admin):
+    url = f"/users/{alice.id}"
+    header = auth_header(client, "admin@example.com")
+    response = client.patch(url, json={"is_private": True}, headers=header)
+    assert response.status_code == 200
+    assert response.json["is_private"] is True
+    assert client.patch(url, json={"is_private": False}, headers=header).json["is_private"] is False
+
+
+def test_user_can_change_own_privacy_here_too(client, alice):
+    header = auth_header(client, "alice@example.com")
+    response = client.patch(f"/users/{alice.id}", json={"is_private": True}, headers=header)
+    assert response.json["is_private"] is True
+
+
+def test_user_cannot_make_someone_else_private(client, alice, bob):
+    header = auth_header(client, "alice@example.com")
+    assert client.patch(f"/users/{bob.id}", json={"is_private": True}, headers=header).status_code == 403
+    assert client.get("/users/public", headers=header).json[-1]["id"] == bob.id

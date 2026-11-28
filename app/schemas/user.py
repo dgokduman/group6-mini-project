@@ -60,12 +60,14 @@ class UserUpdateSchema(Schema):
 
     current_password is needed when you change your own password.
     role can only be changed by an admin.
+    is_private works like in PATCH /me, so an admin can also change it for someone else.
     """
 
     name = fields.Str(validate=validate.Length(min=1, max=100))
     password = fields.Str(load_only=True, validate=PASSWORD_RULES)
     current_password = fields.Str(load_only=True)
     role = fields.Str(validate=validate.OneOf(ROLES))
+    is_private = fields.Bool(metadata={"description": "true = private account, false = public"})
 
 
 class MeUpdateSchema(Schema):
