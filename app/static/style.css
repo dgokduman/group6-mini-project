@@ -234,6 +234,31 @@ a {
   color: var(--muted);
 }
 
+/* log in / sign up switch */
+
+.switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.switch button {
+  flex: 1;
+  background: transparent;
+  color: var(--muted);
+  border-color: transparent;
+}
+
+.switch button[aria-selected="true"] {
+  background: var(--card);
+  color: var(--text);
+  border-color: var(--line);
+}
+
 /* search */
 
 .searchbar {
