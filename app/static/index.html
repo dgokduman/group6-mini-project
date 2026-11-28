@@ -34,22 +34,18 @@
   <main>
     <section data-view="login" hidden>
       <p class="intro">Search papers on OpenAlex, save them with a note, and see what other people saved.</p>
-      <div class="columns">
-        <form id="login-form" class="card" autocomplete="on">
-          <h2>Log in</h2>
-          <label>Email <input name="email" type="email" required autocomplete="username"></label>
-          <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
-          <button type="submit">Log in</button>
-        </form>
-        <form id="register-form" class="card">
-          <h2>Create an account</h2>
-          <label>Name <input name="name" required maxlength="100" autocomplete="name"></label>
-          <label>Email <input name="email" type="email" required autocomplete="username"></label>
-          <label>Password <input name="password" type="password" required minlength="8" maxlength="128"
-                 autocomplete="new-password"></label>
-          <button type="submit">Create account</button>
-        </form>
-      </div>
+      <!-- one form for both: the tabs switch between log in and sign up -->
+      <form id="auth-form" class="card narrow" data-mode="login">
+        <div class="switch" role="tablist" aria-label="Log in or sign up">
+          <button type="button" role="tab" data-mode="login" aria-selected="true">Log in</button>
+          <button type="button" role="tab" data-mode="register" aria-selected="false">Sign up</button>
+        </div>
+        <label hidden>Name <input name="name" maxlength="100" autocomplete="name"></label>
+        <label>Email <input name="email" type="email" required autocomplete="username"></label>
+        <label>Password <input name="password" type="password" required maxlength="128"
+               autocomplete="current-password"></label>
+        <button type="submit" id="auth-submit">Log in</button>
+      </form>
     </section>
 
     <section data-view="search" hidden>

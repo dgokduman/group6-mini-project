@@ -231,20 +231,45 @@ async function login(email, password) {
   showView("search");
 }
 
-setups.push(() => {
-  const loginForm = $("#login-form");
-  onSubmit(loginForm, async (data) => {
-    await login(data.get("email"), data.get("password"));
-    loginForm.reset();
-  });
+// One form for both. Sign up shows the name field, asks for 8+ characters
+// and lets the browser suggest a new password.
+function setAuthMode(mode) {
+  const form = $("#auth-form");
+  const register = mode === "register";
+  form.dataset.mode = mode;
+  for (const tab of form.querySelectorAll("[role=tab]")) {
+    tab.setAttribute("aria-selected", String(tab.dataset.mode === mode));
+  }
+  form.elements.name.closest("label").hidden = !register;
+  form.elements.name.required = register;
+  form.elements.password.autocomplete = register ? "new-password" : "current-password";
+  if (register) form.elements.password.minLength = 8;
+  else form.elements.password.removeAttribute("minlength");
+  $("#auth-submit").textContent = register ? "Create account" : "Log in";
+}
 
-  const registerForm = $("#register-form");
-  onSubmit(registerForm, async (data) => {
-    const account = { name: data.get("name").trim(), email: data.get("email"), password: data.get("password") };
-    await api("POST", "/auth/register", account);
-    await login(account.email, account.password);
-    registerForm.reset();
-    showMessage(`Welcome, ${account.name}! Your account is public, you can change that in Settings.`);
+setups.push(() => {
+  const form = $("#auth-form");
+  for (const tab of form.querySelectorAll("[role=tab]")) {
+    tab.addEventListener("click", () => {
+      clearMessage();
+      setAuthMode(tab.dataset.mode);
+    });
+  }
+
+  onSubmit(form, async (data) => {
+    const email = data.get("email");
+    const password = data.get("password");
+    if (form.dataset.mode === "register") {
+      const name = data.get("name").trim();
+      await api("POST", "/auth/register", { name, email, password });
+      await login(email, password);
+      showMessage(`Welcome, ${name}! Your account is public, you can change that in Settings.`);
+    } else {
+      await login(email, password);
+    }
+    form.reset();
+    setAuthMode("login");
   });
 });
 
@@ -426,17 +451,44 @@ function emptyItem(text) {
   return el("li", { class: "muted", text });
 }
 
+// The note is shown as text. "Edit note" swaps it for a textarea with Save
+// and Cancel, so the list doesn't look like a big form.
 function myFavoriteItem(favorite) {
-  const note = el("textarea", { maxlength: "500", rows: "2", "aria-label": "Note", placeholder: "Add a note" });
-  note.value = favorite.note || "";
-  const save = el("button", { type: "button", class: "small", text: "Save note" });
-  const remove = el("button", { type: "button", class: "small", text: "Remove" });
-  const item = paperItem(favorite.paper, note, el("div", { class: "row" }, save, remove, ...paperLinks(favorite.paper)));
+  const noteText = el("p", { class: "note" });
+  const showNote = () => {
+    noteText.textContent = favorite.note || "No note yet.";
+    noteText.classList.toggle("muted", !favorite.note);
+  };
+  showNote();
 
+  const note = el("textarea", { maxlength: "500", rows: "3", "aria-label": "Note", placeholder: "Add a note" });
+  const save = el("button", { type: "button", class: "small", text: "Save" });
+  const cancel = el("button", { type: "button", class: "small", text: "Cancel" });
+  const editor = el("div", { class: "editor", hidden: "" }, note, el("div", { class: "row" }, save, cancel));
+
+  const edit = el("button", { type: "button", class: "small", text: "Edit note" });
+  const remove = el("button", { type: "button", class: "small", text: "Remove" });
+  const actions = el("div", { class: "row" }, edit, remove, ...paperLinks(favorite.paper));
+  const item = paperItem(favorite.paper, noteText, editor, actions);
+
+  const editing = (on) => {
+    editor.hidden = !on;
+    noteText.hidden = on;
+    actions.hidden = on;
+    if (on) {
+      note.value = favorite.note || "";
+      note.focus();
+    }
+  };
+  edit.addEventListener("click", () => editing(true));
+  cancel.addEventListener("click", () => editing(false));
   save.addEventListener("click", () =>
     busy(save, async () => {
       // an empty note is sent as null, which removes it
-      await api("PATCH", `/favorites/${favorite.id}`, { note: note.value.trim() || null });
+      const updated = await api("PATCH", `/favorites/${favorite.id}`, { note: note.value.trim() || null });
+      favorite.note = updated.note;
+      showNote();
+      editing(false);
       showMessage("Note saved.");
     })
   );
