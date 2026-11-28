@@ -17,6 +17,7 @@ Everything from our plan is done now: user accounts, login, roles, public/privat
   - public: any logged in user can see your favorites
   - private: only you (and admins) can see them
 - Only you (or an admin) can change or delete your favorites
+- A simple [web page](#web-page) at `/` for all of this, the API itself is documented at `/docs`
 
 ### Access rules
 
@@ -87,7 +88,8 @@ app/
   cli.py           extra flask commands (make someone admin)
   models/          database tables
   schemas/         input validation / output format
-  resources/       the endpoints
+  resources/       the endpoints (ui.py serves the web page)
+  static/          the web page: index.html, app.js, style.css
   services/        external API client
 migrations/        alembic migrations
 db/                database roles
@@ -107,7 +109,8 @@ docker compose up --build
 
 This starts Postgres, runs the migrations and then starts the API:
 
-- API: http://127.0.0.1:8080
+- Web page: http://127.0.0.1:8080
+- API info: http://127.0.0.1:8080/api
 - Swagger: http://127.0.0.1:8080/docs
 
 `docker compose down -v` wipes the local database.
@@ -158,6 +161,7 @@ docker compose exec api flask users promote you@example.com
 
 | Method | Path | Who can call it | What it does |
 |---|---|---|---|
+| GET | `/` | anyone | the [web page](#web-page) |
 | GET | `/api` | anyone | basic info + link to docs |
 | GET | `/health` | anyone | checks the app and the database |
 | POST | `/auth/register` | anyone | create an account |
@@ -241,6 +245,42 @@ curl -X POST http://127.0.0.1:8080/favorites \
 curl http://127.0.0.1:8080/users/1/favorites -H 'Authorization: Bearer <token>'
 ```
 
+## Web page
+
+Opening the service URL shows a small web app, so the API can be used without Swagger. It's plain HTML, CSS and JavaScript in `app/static/` (no framework, no npm, no build step), served by Flask from the same Cloud Run service. So there's no second deploy and no CORS: the page calls the same endpoints you see in `/docs`.
+
+| Screen | What you can do | Endpoints |
+|---|---|---|
+| Login | log in or create an account | `POST /auth/login`, `POST /auth/register`, `GET /auth/me` |
+| Search | search, open a paper, add it to favorites with a note | `GET /papers/search`, `GET /papers/<id>`, `POST /favorites` |
+| My favorites | change the note, remove | `GET /favorites`, `PATCH` / `DELETE /favorites/<id>` |
+| People | public accounts and what they saved | `GET /users/public`, `GET /users/<id>/favorites` |
+| Settings | name, public/private | `PATCH /me` |
+| Admin (admins only) | every account, open anyone's favorites | `GET /users/`, `GET /users/<id>/favorites` |
+
+How it works:
+
+- `app/resources/ui.py` returns `index.html` for `/`. It's a plain Flask blueprint, so it's not in the API docs. The API info that used to be at `/` is at `/api` now.
+- All requests go through one `api()` function in `app.js`. It adds the token, turns errors into a readable message (422 field errors, 429, and 502/504 when OpenAlex has a problem) and goes back to the login screen on a 401.
+- The token is kept in `sessionStorage`, so it's gone when the tab is closed. It's never in the URL or in `localStorage`.
+- A private account shows "This account is private." in People instead of the favorites, that's the 403 from the API.
+
+Security:
+
+- Text from the API is only ever set with `textContent`, never `innerHTML`. Paper titles come from OpenAlex and notes come from users, so a note like `<img src=x onerror=alert(1)>` is shown as plain text.
+- The page is sent with `Content-Security-Policy: default-src 'self'; ...`, so the browser only runs our own `app.js`. There are no inline scripts or `onclick` attributes. Swagger at `/docs` loads from a CDN, so the header is only on the page.
+- Only `http(s)://` links (DOI, free full text) are clickable, and they open with `rel="noopener noreferrer"`.
+
+`tests/test_ui.py` checks that the page and its files are served with these headers. The page itself was tested in Chrome with this checklist (locally with `docker compose up --build`, and on prod after the merge):
+
+1. register, log out, log in (also a taken email and a wrong password)
+2. search "cloud computing", go to page 2, open a paper, add it with a note, add it again (409)
+3. change the note, remove the favorite
+4. People: open a public account's favorites, then one that went private in the meantime (403 message)
+5. Settings: make yourself private, you're gone from People for the others
+6. a note `<img src=x onerror=alert(1)>` is shown as text, nothing pops up
+7. a broken or expired token goes back to the login screen
+
 ## OpenAlex (external REST service)
 
 [OpenAlex](https://openalex.org) is a free, open catalog of scientific papers with a REST API ([docs](https://docs.openalex.org)). We use two of its endpoints:
@@ -289,6 +329,7 @@ The 502/504 mapping is in `app/__init__.py`, so all of them come back in our nor
 - Passwords are hashed with **Argon2id**. We only store the hash, never the password itself.
 - Login gives the same error for a wrong email and a wrong password, so you can't use it to find out who has an account.
 - Register is limited to 5 requests per minute and login to 10 per IP.
+- The web page never puts data from the API into HTML (titles come from OpenAlex, notes from users), and it's served with a Content-Security-Policy that only allows our own scripts. See [Web page](#web-page).
 - Normal users can only see or change their own account. Admins can manage everyone.
 - There are two database users:
   - `app_owner` owns the tables and is only used to run migrations
