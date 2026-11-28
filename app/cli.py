@@ -21,8 +21,8 @@ from app.services.papers import get_or_fetch_paper, search_papers
 
 # (email, name, role, is_private, how many favorites)
 DEMO_USERS = [
-    ("alice@example.com", "Alice (public)", ROLE_USER, False, 3),
-    ("bob@example.com", "Bob (private)", ROLE_USER, True, 2),
+    ("alice@example.com", "Alice", ROLE_USER, False, 3),
+    ("bob@example.com", "Bob", ROLE_USER, True, 2),
     ("admin@example.com", "Admin", ROLE_ADMIN, False, 0),
 ]
 
