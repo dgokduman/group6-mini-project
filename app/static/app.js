@@ -400,4 +400,54 @@ setups.push(() => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// My favorites (GET /favorites, PATCH and DELETE /favorites/<id>)
+// ---------------------------------------------------------------------------
+
+function emptyItem(text) {
+  return el("li", { class: "muted", text });
+}
+
+function myFavoriteItem(favorite) {
+  const note = el("textarea", { maxlength: "500", rows: "2", "aria-label": "Note", placeholder: "Add a note" });
+  note.value = favorite.note || "";
+  const save = el("button", { type: "button", class: "small", text: "Save note" });
+  const remove = el("button", { type: "button", class: "small", text: "Remove" });
+  const item = paperItem(favorite.paper, note, el("div", { class: "row" }, save, remove, ...paperLinks(favorite.paper)));
+
+  save.addEventListener("click", () =>
+    busy(save, async () => {
+      // an empty note is sent as null, which removes it
+      await api("PATCH", `/favorites/${favorite.id}`, { note: note.value.trim() || null });
+      showMessage("Note saved.");
+    })
+  );
+  remove.addEventListener("click", () =>
+    busy(remove, async () => {
+      if (!window.confirm(`Remove "${favorite.paper.title}" from your favorites?`)) return;
+      try {
+        await api("DELETE", `/favorites/${favorite.id}`);
+      } catch (error) {
+        // 404: already deleted (e.g. in another tab), so it's gone either way
+        if (error.status !== 404) throw error;
+      }
+      item.remove();
+      if (!$("#favorites-list").children.length) {
+        $("#favorites-list").append(emptyItem("Nothing saved yet. Search for a paper and add it."));
+      }
+      showMessage("Removed from your favorites.");
+    })
+  );
+  return item;
+}
+
+loaders.favorites = async () => {
+  const favorites = await api("GET", "/favorites");
+  $("#favorites-list").replaceChildren(
+    ...(favorites.length
+      ? favorites.map(myFavoriteItem)
+      : [emptyItem("Nothing saved yet. Search for a paper and add it.")])
+  );
+};
+
 document.addEventListener("DOMContentLoaded", start);

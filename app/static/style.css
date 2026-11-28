@@ -277,6 +277,11 @@ a {
   white-space: pre-wrap;
 }
 
+.list textarea {
+  width: 100%;
+  margin-top: 8px;
+}
+
 .list .row {
   display: flex;
   flex-wrap: wrap;
