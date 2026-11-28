@@ -3,6 +3,6 @@
 New resource = make a blueprint in this folder and add it to BLUEPRINTS.
 """
 
-from app.resources import auth, favorites, health, users
+from app.resources import auth, favorites, health, me, users
 
-BLUEPRINTS = [health.blp, auth.blp, users.blp, favorites.blp]
+BLUEPRINTS = [health.blp, auth.blp, me.blp, users.blp, favorites.blp]

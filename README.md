@@ -4,7 +4,7 @@ Cloud Computing mini project (group 6). It's a REST API written in Python/Flask,
 
 **Topic:** an app for finding and saving academic papers. Users search papers through the [OpenAlex](https://openalex.org) API, save the ones they like as favorites with a note, and can look at other people's favorites if their account is public.
 
-Right now the base parts are done: user accounts, login, roles, database setup, the deployment pipeline and the [favorites](#favorites) endpoints. Paper search and public/private accounts are planned (see [What we're building](#what-were-building)).
+Right now the base parts are done: user accounts, login, roles, database setup, the [favorites](#favorites) endpoints, public/private accounts and the [OpenAlex](#openalex-external-rest-service) client. The paper search endpoints are planned (see [What we're building](#what-were-building)).
 
 ## What we're building
 
@@ -12,7 +12,7 @@ Right now the base parts are done: user accounts, login, roles, database setup, 
 
 ### Features
 
-- Search papers by keyword (OpenAlex `/works` endpoint, free and no API key needed)
+- Search papers by keyword (OpenAlex `/works` endpoint, free, with a free API key for a bigger daily budget)
 - See the details of a paper (title, authors, year, DOI, citation count, open access link)
 - Save papers to your favorites and add a note to each one
 - Every account is either **public** or **private**
@@ -36,18 +36,6 @@ Otherwise you get `403 This account is private`. Editing and deleting is always 
 |---|---|---|---|
 | GET | `/papers/search?q=...` | search papers on OpenAlex | 200, 502/504 if OpenAlex is down |
 | GET | `/papers/<id>` | one paper | 200, 404 |
-| PATCH | `/me` | make your account public/private (`{"is_private": true}`) | 200 |
-| GET | `/users/public` | list public accounts, only if we build the UI (see note below) | 200, 401 |
-
-> **Note for Hüseyin (from Melisa): `GET /users/public`.** Only needed if we build the UI. Right now a normal user can't find anyone else: `GET /users/` is admin only (and has to stay that way, it shows every email and role), `GET /users/<id>` is self or admin, and favorites only show a `user_id`. So to open someone's favorites (`GET /users/<id>/favorites`) you already have to know their id. Idea:
->
-> - logged in users only (401 otherwise)
-> - only accounts with `is_private = false`, private ones aren't listed (also not for admins, they have `GET /users/`)
-> - only `{"id": ..., "name": ...}` per user, no email, role or dates
-> - sorted by id
-> - tests: 401 without login, private account not in the list, no email/role in the response, an account drops out of the list when it goes private and comes back when it goes public
->
-> Since it's under `/users` and uses `is_private` from `PATCH /me` it fits your part. If you'd rather not take it, say so in the group chat.
 
 ### Planned tables
 
@@ -89,12 +77,12 @@ Cloud Run job "migrate"
 | Requirement | Where |
 |---|---|
 | REST API with CRUD + proper status codes | `app/resources/` (we use 200, 201, 204, 400, 401, 403, 404, 409, 422, 429) |
-| External REST service | OpenAlex, client in `app/services/external_api.py` (paper search is planned) |
+| External REST service | OpenAlex, `app/services/papers.py` (search, paper details, cache) on top of `app/services/external_api.py` |
 | Cloud database | Cloud SQL PostgreSQL, models in `app/models/`, migrations in `migrations/` |
 | Documentation | docstrings in the code, this README, Swagger at `/docs` |
 | Option 2: HTTPS | Cloud Run only serves HTTPS, the certificate is managed by Google |
 | Option 2: hash based auth | `app/security.py`, passwords are hashed with Argon2id |
-| Option 2: user accounts + access management | `app/resources/auth.py` and `users.py`, roles are `user` and `admin`. Public/private accounts are planned |
+| Option 2: user accounts + access management | `app/resources/auth.py` and `users.py`, roles are `user` and `admin`. Public/private accounts with `PATCH /me` (`app/resources/me.py`) |
 | Option 2: role based DB policies | `db/roles.sql`, the API's DB user can't create/alter/drop tables |
 
 ## Folder structure
@@ -164,7 +152,9 @@ docker compose exec api flask users promote you@example.com
 | POST | `/auth/register` | anyone | create an account |
 | POST | `/auth/login` | anyone | returns a JWT (valid for 1 hour) |
 | GET | `/auth/me` | logged in | your own account |
+| PATCH | `/me` | logged in | change your name or make your account private/public (`{"is_private": true}`) |
 | GET | `/users/` | admin | list all users |
+| GET | `/users/public` | logged in | public accounts, only `id` and `name` (to find someone and open `/users/<id>/favorites`) |
 | GET | `/users/<id>` | that user or admin | get one user |
 | PATCH | `/users/<id>` | that user or admin | change name, password, or role (role = admin only) |
 | DELETE | `/users/<id>` | that user or admin | delete the account |
@@ -218,6 +208,49 @@ curl -X POST http://127.0.0.1:8080/favorites \
 
 curl http://127.0.0.1:8080/users/1/favorites -H 'Authorization: Bearer <token>'
 ```
+
+## OpenAlex (external REST service)
+
+[OpenAlex](https://openalex.org) is a free, open catalog of scientific papers with a REST API ([docs](https://docs.openalex.org)). We use two of its endpoints:
+
+| What | OpenAlex request | Used by |
+|---|---|---|
+| search | `GET /works?search=<q>&page=<n>&per_page=<n>&select=...` | `GET /papers/search` |
+| one paper | `GET /works/W1981616524?select=...` | `GET /papers/<id>`, `POST /favorites` |
+
+The code is in two files:
+
+- `app/services/external_api.py`: `fetch_json()` does the HTTP call (one shared session, 5 second timeout) and turns problems into exceptions.
+- `app/services/papers.py`: the OpenAlex specific part. `search_papers()` and `get_or_fetch_paper()` are what the endpoints call, they never call OpenAlex themselves. `parse_work()` turns OpenAlex JSON into our fields:
+
+| Our field | From OpenAlex |
+|---|---|
+| `id` | `id`, shortened from `https://openalex.org/W1981616524` to `W1981616524` |
+| `title` | `display_name` |
+| `publication_year`, `doi`, `cited_by_count` | same names |
+| `open_access_url` | `open_access.oa_url` |
+| `authors` | first 5 of `authorships[].author.display_name` |
+
+### Budget and caching
+
+OpenAlex has a daily budget in USD: without a key it's $0.10/day shared by everyone on the same IP (on Cloud Run that includes other Google customers), with a free key $1/day. A search costs $0.001. So we try hard not to waste calls:
+
+- **`select=`**: OpenAlex only sends the 7 fields we store, so responses are small and fast.
+- **API key**: `OPENALEX_API_KEY` is sent as `api_key` when it's set (Secret Manager on prod, your own free key in `.env` locally).
+- **Cache in the `papers` table**: every paper we get, also from search results, is saved. `get_or_fetch_paper()` looks there first, so adding a paper you just found to your favorites, or opening the same paper again, costs nothing. A cached paper is refreshed after 7 days (`CACHE_MAX_AGE`) so citation counts stay roughly up to date.
+- Search needs login, so random people can't use up the budget, and it's capped at 25 results per page.
+
+### When OpenAlex has problems
+
+| What happens | What the client gets |
+|---|---|
+| OpenAlex takes longer than 5 seconds | `504 Gateway Timeout` |
+| OpenAlex is down, answers 5xx or 429 (budget used up), or sends broken JSON | `502 Bad Gateway` |
+| the paper id doesn't exist on OpenAlex | `404 Paper not found.` |
+| the id doesn't look like `W123...` | `404`, and it's never sent to OpenAlex |
+| OpenAlex is down but we have an old copy of the paper | `200` with the cached copy |
+
+The 502/504 mapping is in `app/__init__.py`, so all of them come back in our normal error format. The tests never call the real API, they replace the HTTP session with a fake (`tests/test_papers_service.py`).
 
 ## Security
 
