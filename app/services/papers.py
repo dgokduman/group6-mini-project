@@ -7,7 +7,7 @@ here:
   get_or_fetch_paper(openalex_id)       -> GET /papers/<id> (Doğukan),
                                            POST /favorites (Melisa)
 
-How we keep the OpenAlex budget low (see DEVELOPMENT.md, section 8):
+How we keep the OpenAlex budget low (see the OpenAlex section in the README):
   - select= so OpenAlex only sends the fields we actually store
   - every paper we see (also in search results) is saved in `papers`, and
     get_or_fetch_paper reads from there first. A cached paper costs nothing

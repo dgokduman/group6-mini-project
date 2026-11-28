@@ -9,7 +9,7 @@
 # Needs: gcloud (logged in), cloud-sql-proxy, psql, python3, gh (optional)
 #
 #   gcloud auth login
-#   PROJECT_ID=my-project GITHUB_REPO=owner/repo ./scripts/gcp-setup.sh
+#   PROJECT_ID=my-project GITHUB_REPO=owner/repo OPENALEX_API_KEY=<key> ./scripts/gcp-setup.sh
 set -euo pipefail
 
 : "${PROJECT_ID:?set PROJECT_ID}"
@@ -88,6 +88,13 @@ create_secret() { # name value
 }
 socket="host=/cloudsql/${CONNECTION_NAME}"
 create_secret jwt-secret-key "$(random_hex 32)"
+# the openalex key can't be generated, it comes from https://openalex.org/settings/api.
+# pass it as OPENALEX_API_KEY=... the first time, the deploy needs this secret
+if [ -n "${OPENALEX_API_KEY:-}" ]; then
+    create_secret openalex-api-key "$OPENALEX_API_KEY"
+elif ! exists gcloud secrets describe openalex-api-key; then
+    echo "WARNING: no openalex-api-key secret yet. Run again with OPENALEX_API_KEY=<key>, otherwise the deploy fails."
+fi
 create_secret database-url "postgresql+psycopg://app_rw:$(random_hex)@/${DB_NAME}?${socket}"
 create_secret migrator-database-url "postgresql+psycopg://app_owner:$(random_hex)@/${DB_NAME}?${socket}"
 
@@ -99,6 +106,9 @@ grant_secret() { # secret service-account
 }
 grant_secret database-url "$RUNTIME_SA"
 grant_secret jwt-secret-key "$RUNTIME_SA"
+if exists gcloud secrets describe openalex-api-key; then
+    grant_secret openalex-api-key "$RUNTIME_SA"
+fi
 grant_secret migrator-database-url "$MIGRATOR_SA"
 for sa in "$RUNTIME_SA" "$MIGRATOR_SA"; do
     gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$sa" \
