@@ -75,7 +75,7 @@ jobs:
             --region "$REGION" \
             --service-account "api-runtime@$PROJECT_ID.iam.gserviceaccount.com" \
             --add-cloudsql-instances "$SQL_INSTANCE" \
-            --set-secrets "DATABASE_URL=database-url:latest,JWT_SECRET_KEY=jwt-secret-key:latest" \
+            --set-secrets "DATABASE_URL=database-url:latest,JWT_SECRET_KEY=jwt-secret-key:latest,OPENALEX_API_KEY=openalex-api-key:latest" \
             --set-env-vars "PROXY_FIX_X_FOR=1,EXTERNAL_API_BASE_URL=${{ vars.EXTERNAL_API_BASE_URL }}" \
             --allow-unauthenticated \
             --memory 512Mi \
