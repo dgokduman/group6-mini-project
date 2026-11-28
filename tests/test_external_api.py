@@ -13,8 +13,9 @@ from app.services.external_api import (
 
 
 class FakeResponse:
-    def __init__(self, status_code=200, payload=None):
+    def __init__(self, status_code=200, payload=None, headers=None):
         self.status_code = status_code
+        self.headers = headers or {}
         self.ok = 200 <= status_code < 300
         self._payload = payload
 
@@ -91,3 +92,11 @@ def test_404_is_not_logged_as_a_problem(app, monkeypatch, caplog):
     with pytest.raises(ExternalNotFound):
         fetch_json("/works/W1")
     assert "failed" not in caplog.text
+
+
+@pytest.mark.parametrize(("left", "warned"), [("0.02", True), ("0.5", False), ("not-a-number", False)])
+def test_low_openalex_budget_is_logged(app, monkeypatch, caplog, left, warned):
+    response = FakeResponse(payload={"ok": True}, headers={"x-ratelimit-remaining-usd": left})
+    monkeypatch.setattr(external_api._session, "get", lambda *a, **k: response)
+    assert fetch_json("/works") == {"ok": True}
+    assert ("OpenAlex budget almost used up" in caplog.text) is warned
