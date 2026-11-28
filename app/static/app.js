@@ -1,3 +1,200 @@
 // Paper favorites UI: plain JavaScript, no framework and no build step.
 // See UI.md. Everything the page shows comes from our own API on the same domain.
 "use strict";
+
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+
+const $ = (selector, root = document) => root.querySelector(selector);
+
+// Build an element. Text always goes in with textContent (or as a text node),
+// never innerHTML: titles come from OpenAlex and notes from users, so they must
+// never be run as HTML.
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key === "text") node.textContent = value;
+    else if (key === "class") node.className = value;
+    else node.setAttribute(key, value);
+  }
+  for (const child of children) {
+    if (child !== null && child !== undefined) node.append(child);
+  }
+  return node;
+}
+
+// ---------------------------------------------------------------------------
+// Messages at the top of the page
+// ---------------------------------------------------------------------------
+
+let messageTimer;
+
+function showMessage(text, kind = "ok") {
+  const box = $("#message");
+  box.replaceChildren(el("div", { class: kind === "error" ? "error" : "", text }));
+  box.hidden = false;
+  clearTimeout(messageTimer);
+  messageTimer = setTimeout(() => (box.hidden = true), kind === "error" ? 8000 : 4000);
+}
+
+function showError(error) {
+  showMessage(error.message, "error");
+}
+
+function clearMessage() {
+  $("#message").hidden = true;
+}
+
+// ---------------------------------------------------------------------------
+// Talking to the API
+// ---------------------------------------------------------------------------
+
+class ApiError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// 422 comes with the field errors, e.g. {"json": {"password": ["Shorter than minimum length 8."]}}.
+// Turn them into one readable line.
+function fieldErrors(data) {
+  const lines = [];
+  for (const fields of Object.values((data && data.errors) || {})) {
+    for (const [field, problems] of Object.entries(fields)) {
+      const text = Array.isArray(problems) ? problems.join(" ") : JSON.stringify(problems);
+      lines.push(field === "_schema" ? text : `${field}: ${text}`);
+    }
+  }
+  return lines.join(" ");
+}
+
+function errorText(status, data) {
+  if (status === 422 && fieldErrors(data)) return fieldErrors(data);
+  return (data && data.message) || `Something went wrong (error ${status}).`;
+}
+
+// Every call goes through here, so the token, the JSON and the errors are
+// handled in one place. Errors become an ApiError with a message we can show.
+async function api(method, path, body) {
+  const headers = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  // sessionStorage: the token is gone when the tab is closed (never in localStorage or the URL)
+  const token = sessionStorage.getItem("token");
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "Can't reach the server. Check your connection and try again.");
+  }
+
+  // the token expired (1 hour) or the account was deleted: back to the login screen
+  if (response.status === 401 && token) {
+    logout("Your session has ended, please log in again.");
+    throw new ApiError(401, "Please log in again.");
+  }
+  if (response.status === 204) return null;
+
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    // not JSON, errorText falls back to the status code
+  }
+  if (!response.ok) throw new ApiError(response.status, errorText(response.status, data));
+  return data;
+}
+
+// Run work() with the button disabled, so a double click doesn't send two
+// requests (login, register and search are rate limited). Errors are shown.
+async function busy(button, work) {
+  button.disabled = true;
+  try {
+    await work();
+  } catch (error) {
+    showError(error);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function onSubmit(form, handler) {
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    busy(form.querySelector('button[type="submit"]'), () => handler(new FormData(form)));
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Screens
+// ---------------------------------------------------------------------------
+
+const state = { me: null, view: null };
+
+// view name -> function that loads the data for that screen when it's opened
+const loaders = {};
+
+function showView(name) {
+  for (const section of document.querySelectorAll("[data-view]")) {
+    section.hidden = section.dataset.view !== name;
+  }
+  for (const tab of document.querySelectorAll("[data-tab]")) {
+    if (tab.dataset.tab === name) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
+  }
+  state.view = name;
+  if (loaders[name]) loaders[name]().catch(showError);
+}
+
+// ---------------------------------------------------------------------------
+// Logged in / logged out
+// ---------------------------------------------------------------------------
+
+function setLoggedIn(me) {
+  state.me = me;
+  $("#tabs").hidden = false;
+  $("#who").hidden = false;
+  $("#who-name").textContent = me.is_private ? `${me.name} (private)` : me.name;
+  $("#admin-tab").hidden = me.role !== "admin";
+}
+
+function logout(message) {
+  sessionStorage.removeItem("token");
+  state.me = null;
+  $("#tabs").hidden = true;
+  $("#who").hidden = true;
+  $("#admin-tab").hidden = true;
+  showView("login");
+  if (message) showMessage(message);
+}
+
+async function start() {
+  $("#logout").addEventListener("click", () => logout("You are logged out."));
+  for (const tab of document.querySelectorAll("[data-tab]")) {
+    tab.addEventListener("click", () => {
+      clearMessage();
+      showView(tab.dataset.tab);
+    });
+  }
+
+  // still logged in from before (same tab, token not expired yet)?
+  if (sessionStorage.getItem("token")) {
+    try {
+      setLoggedIn(await api("GET", "/auth/me"));
+      showView("search");
+      return;
+    } catch {
+      // expired: api() already sent us back to the login screen
+    }
+  }
+  showView("login");
+}
+
+document.addEventListener("DOMContentLoaded", start);
