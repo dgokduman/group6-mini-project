@@ -135,6 +135,26 @@ ruff check .
 ruff format --check .
 ```
 
+### Demo data
+
+```bash
+docker compose exec api flask seed      # asks for a password for the demo accounts
+```
+
+Creates `alice@example.com` (public), `bob@example.com` (private) and `admin@example.com` (admin), all with the password you type, plus a few favorites. The papers come from one real OpenAlex search for "cloud computing" (`--query` to change it). Running it again skips what already exists.
+
+On prod (only demo accounts, see DEVELOPMENT.md) it runs from your own computer through the Cloud SQL proxy, like in [First admin on the deployed version](#first-admin-on-the-deployed-version). You need the `app_rw` password from the `database-url` secret:
+
+```bash
+cloud-sql-proxy --gcloud-auth --address 127.0.0.1 --port 5433 <project-id>:europe-west2:g6-db &
+DATABASE_URL="postgresql+psycopg://app_rw:<password>@127.0.0.1:5433/app" \
+EXTERNAL_API_BASE_URL=https://api.openalex.org \
+MIGRATIONS_ONLY=1 \
+flask --app wsgi seed
+```
+
+(`MIGRATIONS_ONLY=1` only means the command doesn't need the JWT key, seed doesn't make tokens.)
+
 ### Making a user admin
 
 Register normally, then run:
