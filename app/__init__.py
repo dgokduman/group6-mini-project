@@ -16,6 +16,7 @@ from app.config import base_config, env_config
 from app.extensions import db, jwt, limiter, migrate
 from app.models import User
 from app.resources import BLUEPRINTS
+from app.resources.ui import bp as ui_blueprint
 from app.services.external_api import ExternalServiceError, ExternalServiceTimeout
 
 
@@ -46,6 +47,8 @@ def create_app(config_overrides: dict | None = None) -> Flask:
     )
     for blueprint in BLUEPRINTS:
         api.register_blueprint(blueprint)
+    # the web page at /, a plain flask blueprint so it's not in the API docs
+    app.register_blueprint(ui_blueprint)
 
     _register_jwt_callbacks()
     _register_error_handlers(app)
