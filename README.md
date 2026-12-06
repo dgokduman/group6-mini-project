@@ -1,8 +1,10 @@
-# Group 6 Mini Project
+# Paper Favorites
 
-Cloud Computing mini project (group 6). It's a REST API written in Python/Flask, it uses a PostgreSQL database on Cloud SQL and runs on Google Cloud Run. Every push to `main` gets tested and deployed automatically with GitHub Actions.
+Cloud Computing mini project, group 6. It's a REST API written in Python/Flask, it uses a PostgreSQL database on Cloud SQL and runs on Google Cloud Run. Every push to `main` gets tested and deployed automatically with GitHub Actions.
 
 **Topic:** an app for finding and saving academic papers. Users search papers through the [OpenAlex](https://openalex.org) API, save the ones they like as favorites with a note, and can look at other people's favorites if their account is public.
+
+**Try it:** [the web page](https://api-snvnnfbotq-nw.a.run.app/) · [API docs (Swagger)](https://api-snvnnfbotq-nw.a.run.app/docs) · [health check](https://api-snvnnfbotq-nw.a.run.app/health)
 
 Everything from our plan is done now: user accounts, login, roles, public/private accounts, [paper search](#papers), [favorites](#favorites) and the [OpenAlex](#openalex-external-rest-service) client.
 
@@ -34,14 +36,6 @@ Otherwise you get `403 This account is private`. Editing and deleting is always 
 - `users`: accounts, with an `is_private` column (default false)
 - `papers`: a cache of papers we got from OpenAlex, so we don't ask for the same paper again and again
 - `favorites`: `user_id`, `paper_id`, `note`, `created_at` (a user can save a paper only once)
-
-### Demo plan for the video
-
-1. User A searches a paper and adds it to favorites with a note
-2. User B opens A's favorites, it works because A is public
-3. A makes the account private, now B gets 403
-4. An admin can still see them
-5. B tries to delete A's favorite and gets 403
 
 ## How it works
 
@@ -388,6 +382,14 @@ The password for `app_rw` is inside the `database-url` secret.
 ### Cost
 
 Cloud Run scales down to zero, so the main cost is the Cloud SQL instance (around $10/month for `db-f1-micro`). When the project is graded we should delete the instance (it has deletion protection on, so that has to be turned off first) or just delete the whole project.
+
+## Team
+
+| GitHub | What they built |
+|---|---|
+| [dgokduman](https://github.com/dgokduman) | Google Cloud setup and CI/CD, register/login with password hashing, the database tables and access rules, the paper search endpoints |
+| [bilgili20](https://github.com/bilgili20) | OpenAlex client and paper cache, account settings (`PATCH /me`, `/users/public`), admin features, demo data, the web page |
+| [Melisaakdemir](https://github.com/Melisaakdemir) | Favorites endpoints (save, list, edit, delete, other people's favorites) and their access checks |
 
 ## How we work
 
